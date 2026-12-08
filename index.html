@@ -1168,34 +1168,6 @@
           ctx.fillStyle = '#1E1A14';
           pointyHexPath(cx, cy + 2.1, rx - 1.4, ry - 1.6, 0.14);
           ctx.fill();
-
-          // Sunken 2x2 Lego sockets/holes inside the recessed pit
-          const studOffsets = [[-4.2, -3.5], [4.2, -3.5], [-4.2, 4.3], [4.2, 4.3]];
-          for (const [ox, oy] of studOffsets) {
-            const sx = cx + ox;
-            const sy = cy + oy + 0.8;
-
-            // Bottom bright catch-edge of recessed hole
-            ctx.globalAlpha = 0.55;
-            ctx.fillStyle = '#FFFFFF';
-            ctx.beginPath();
-            ctx.arc(sx, sy + 0.9, 2.5, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Dark inner shadow of recessed socket
-            ctx.globalAlpha = 0.62;
-            ctx.fillStyle = pal.dark;
-            ctx.beginPath();
-            ctx.arc(sx, sy - 0.2, 2.45, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Inner hole floor
-            ctx.globalAlpha = 0.42;
-            ctx.fillStyle = pal.main;
-            ctx.beginPath();
-            ctx.arc(sx, sy + 0.5, 1.7, 0, Math.PI * 2);
-            ctx.fill();
-          }
           ctx.restore();
         }
       }
