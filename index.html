@@ -294,6 +294,9 @@
         wobbleTime: 99,
         wobbleAmp: 0,
         wobbleDir: 1,
+        angle: 0,
+        targetAngle: 0,
+        drivePhase: 0,
         targetR: -1,
         targetC: -1,
       };
@@ -580,7 +583,8 @@
 
     function worldToGrid(x, y) {
       if (y > BOARD_Y + BOARD_H) {
-        const c = Math.max(0, Math.min(GRID_N - 1, Math.round((x - BOARD_X) / HEX_W - 0.5)));
+        const apronOffset = ((GRID_N - 1) % 2 === 1) ? 0.5 : 0;
+        const c = Math.max(0, Math.min(GRID_N - 1, Math.round((x - BOARD_X) / HEX_W - 0.5 - apronOffset)));
         return { r: GRID_N, c };
       }
       const r = Math.max(0, Math.min(GRID_N - 1, Math.round((y - (BOARD_Y + HEX_R)) / HEX_ROW_STEP)));
@@ -620,44 +624,46 @@
       return false;
     }
 
-    // Check if this cart has a tile in mid-air landing on an immediate neighbor of (curR, curC)
-    function hasInFlightImmediate(cart, curR, curC) {
-      return flyingTiles.some(ft => ft.cart === cart && isImmediateHexNeighbor(curR, curC, ft.tr, ft.tc));
+    // Generous stationary reach radius (~3.15 hexes) so trucks park smoothly and toss tiles into nearby reachable clusters without micro-shuffling!
+    const TRUCK_REACH_RADIUS = HEX_W * 3.15;
+
+    function getNearbyReachableTargets(cart) {
+      // Must be at the board/apron first (never shoot from parked slot)
+      if (cart.y > BOARD_Y + BOARD_H + 22) return [];
+      const { targets } = computeReachable(cart.color);
+      const list = [];
+      for (const tg of targets) {
+        const p = getCellCenter(tg.r, tg.c);
+        const d = Math.hypot(p.x - cart.x, p.y - cart.y);
+        if (d <= TRUCK_REACH_RADIUS) {
+          list.push({ r: tg.r, c: tg.c, dist: d });
+        }
+      }
+      list.sort((a, b) => a.dist - b.dist);
+      return list;
     }
 
-    // Pick next target & exact shortest path: (1) immediate hex neighbors first -> (2) BFS nearest reachable target!
+    function hasInFlightNearby(cart) {
+      return flyingTiles.some(ft => ft.cart === cart && Math.hypot(ft.ex - cart.x, ft.ey - cart.y) <= TRUCK_REACH_RADIUS + HEX_W);
+    }
+
+    // Pick next target & exact shortest path: (1) stay still if reachable target is nearby -> (2) BFS nearest reachable target!
     function assignNextTarget(cart) {
       if (cart.count <= 0) return false;
+
+      // Step 1: If there is already a reachable matching target within TRUCK_REACH_RADIUS, stay right here and toss tiles!
+      const nearby = getNearbyReachableTargets(cart);
+      if (nearby.length > 0) {
+        cart.waypoints = [];
+        cart.targetR = nearby[0].r;
+        cart.targetC = nearby[0].c;
+        cart.state = 'driving';
+        return true;
+      }
 
       const curG = worldToGrid(cart.x, cart.y);
       const startR = Math.max(0, Math.min(GRID_N, Math.round(curG.r)));
       const startC = Math.max(0, Math.min(GRID_N - 1, Math.round(curG.c)));
-
-      // Step 1: Check immediate 6-way hex neighbors at current position FIRST
-      const immediateCandidates = (startR >= GRID_N)
-        ? [[GRID_N - 1, startC], [GRID_N - 1, startC - 1], [GRID_N - 1, startC + 1]]
-            .filter(([r, c]) => c >= 0 && c < GRID_N)
-        : getHexNeighbors(startR, startC);
-
-      let bestImm = null;
-      let bestImmDist = Infinity;
-      for (const [nr, nc] of immediateCandidates) {
-        if (!filled[nr][nc] && !reserved[nr][nc] && gridColors[nr][nc] === cart.color) {
-          const p = getCellCenter(nr, nc);
-          const d = Math.hypot(p.x - cart.x, p.y - cart.y);
-          if (d < bestImmDist) {
-            bestImmDist = d;
-            bestImm = { r: nr, c: nc };
-          }
-        }
-      }
-      if (bestImm) {
-        cart.waypoints = [];
-        cart.targetR = bestImm.r;
-        cart.targetC = bestImm.c;
-        cart.state = 'driving';
-        return true;
-      }
 
       // Step 2: Single BFS from (startR, startC) over passable cells to find the NEAREST reachable matching target!
       const startKey = `${startR},${startC}`;
@@ -849,9 +855,9 @@
         sx: picked.x,
         sy: picked.y,
         ex: emptyCart.x,
-        ey: emptyCart.y - 4,
+        ey: emptyCart.y + 5,
         t: 0,
-        duration: 0.23, // Snappy whole-stack jump!
+        duration: 0.23, // Snappy whole-stack jump into truck bed!
       });
 
       updateHUD();
@@ -936,7 +942,7 @@
         if (fw.t >= 1) fireworks.splice(i, 1);
       }
 
-      // 4. Update all carts (Drive AND Place simultaneously!)
+      // 4. Update all trucks (Minimal movement: park once in range -> stand still & toss tiles into nearby cluster -> steer ONLY when moving!)
       for (let i = 0; i < 4; i++) {
         const cart = slots[i];
         if (!cart) continue;
@@ -944,82 +950,78 @@
         if (cart.fireCooldown > 0) cart.fireCooldown -= dt;
         if (cart.wobbleTime < 2) cart.wobbleTime += dt;
 
-        // Move along waypoints
+        // A. MOVING: Truck drives along waypoints and ONLY steers its cab while moving!
         if (cart.waypoints.length > 0) {
-          const speed = cart.state === 'returning' ? 460 : 350;
+          const speed = cart.state === 'returning' ? 760 : 370;
           let moveBudget = speed * dt;
+          cart.drivePhase += dt * 20;
 
           while (moveBudget > 0 && cart.waypoints.length > 0) {
             const wp = cart.waypoints[0];
             const dx = wp.x - cart.x;
             const dy = wp.y - cart.y;
             const dist = Math.hypot(dx, dy);
+            if (dist > 0.5) {
+              cart.targetAngle = Math.atan2(dy, dx) + Math.PI / 2;
+            }
             if (dist <= moveBudget) {
               cart.x = wp.x;
               cart.y = wp.y;
               moveBudget -= dist;
               cart.waypoints.shift();
+
+              // As soon as truck reaches a point within reach of matching tiles, STOP cleanly right here and toss tiles!
+              if (cart.state === 'driving' && cart.count > 0 && getNearbyReachableTargets(cart).length > 0) {
+                cart.waypoints = [];
+                break;
+              }
             } else {
               cart.x += (dx / dist) * moveBudget;
               cart.y += (dy / dist) * moveBudget;
               moveBudget = 0;
             }
           }
-        }
 
-        // DRIVE-WHILE-PLACING: Check & clear immediate 6-way hex neighbors FIRST at current position!
-        if (cart.state === 'driving' && cart.count > 0 && cart.fireCooldown <= 0) {
-          const curG = worldToGrid(cart.x, cart.y);
-          const curR = Math.round(curG.r);
-          const curC = Math.round(curG.c);
-
-          const adj = (curR >= GRID_N)
-            ? [[GRID_N - 1, curC], [GRID_N - 1, curC - 1], [GRID_N - 1, curC + 1]]
-                .filter(([r, c]) => c >= 0 && c < GRID_N)
-            : getHexNeighbors(curR, curC);
-
-          let chosen = null;
-          let bestDist = Infinity;
-          for (const [nr, nc] of adj) {
-            if (!filled[nr][nc] && !reserved[nr][nc] && gridColors[nr][nc] === cart.color) {
-              const p = getCellCenter(nr, nc);
-              const d = Math.hypot(p.x - cart.x, p.y - cart.y);
-              if (d < bestDist) {
-                bestDist = d;
-                chosen = { r: nr, c: nc };
-              }
-            }
+          // Smooth shortest-angle steering ONLY while moving!
+          let angleDiff = cart.targetAngle - cart.angle;
+          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+          if (Math.abs(angleDiff) > 0.85 && cart.count > 0 && cart.wobbleTime > 0.25) {
+            cart.wobbleTime = 0;
+            cart.wobbleAmp = 0.38;
+            cart.wobbleDir = Math.sign(angleDiff) || 1;
           }
-
-          if (chosen) {
-            fireTileFromCart(cart, chosen.r, chosen.c);
-            cart.fireCooldown = 0.055;
-            if (cart.count === 0) {
-              sendCartBackToSlot(cart);
-            }
+          cart.angle += angleDiff * Math.min(1, dt * 16);
+        } else if (cart.state === 'empty' || cart.state === 'loading' || cart.state === 'waiting') {
+          // Parked on slot -> gently straighten nose UP toward the board
+          let angleDiff = 0 - cart.angle;
+          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+          if (Math.abs(angleDiff) > 0.01) {
+            cart.angle += angleDiff * Math.min(1, dt * 12);
+          } else {
+            cart.angle = 0;
           }
         }
 
-        // State transitions when arriving at destination
+        // B. STOPPED: Stand completely still (no movement, no head turning) and toss tiles to all nearby reachable matching cells!
         if (cart.waypoints.length === 0) {
           if (cart.state === 'driving') {
-            const curG = worldToGrid(cart.x, cart.y);
-            const curR = Math.round(curG.r);
-            const curC = Math.round(curG.c);
             if (cart.count === 0) {
               sendCartBackToSlot(cart);
             } else {
-              // Check if any immediate neighbor is still waiting for fireCooldown
-              const adj = (curR >= GRID_N)
-                ? [[GRID_N - 1, curC], [GRID_N - 1, curC - 1], [GRID_N - 1, curC + 1]]
-                    .filter(([r, c]) => c >= 0 && c < GRID_N)
-                : getHexNeighbors(curR, curC);
-              const hasImmediateLeft = adj.some(([nr, nc]) => !filled[nr][nc] && !reserved[nr][nc] && gridColors[nr][nc] === cart.color);
-
-              if (hasImmediateLeft) {
-                // Stay right here until all immediate adjacent hexes are cleared!
-              } else if (hasInFlightImmediate(cart, curR, curC)) {
-                // Wait briefly (~0.1s) for immediate tile to land so newly opened adjacent cells get picked first!
+              const nearbyTargets = getNearbyReachableTargets(cart);
+              if (nearbyTargets.length > 0) {
+                if (cart.fireCooldown <= 0) {
+                  const chosen = nearbyTargets[0];
+                  fireTileFromCart(cart, chosen.r, chosen.c);
+                  cart.fireCooldown = 0.06;
+                  if (cart.count === 0) {
+                    sendCartBackToSlot(cart);
+                  }
+                }
+              } else if (hasInFlightNearby(cart)) {
+                // Hold still briefly (~0.1s) so newly landed nearby tiles open more cells within reach before moving!
               } else if (!assignNextTarget(cart)) {
                 if (cart.inFlightCount === 0) {
                   sendCartBackToSlot(cart);
@@ -1028,13 +1030,11 @@
             }
           } else if (cart.state === 'returning') {
             if (cart.count === 0) {
-              // Empty cart returned to its slot -> ready for next pack!
               cart.state = 'empty';
               cart.color = null;
               updateHUD();
               checkEndConditions();
             } else {
-              // Still has remaining tiles -> wait on slot until path opens
               cart.state = 'waiting';
               if (!assignNextTarget(cart)) {
                 checkEndConditions();
@@ -1323,90 +1323,159 @@
       ctx.restore();
     }
 
-    // Stylized Top-Down 3D Cart with Spring Inertia Wobble
+    // Stylized Top-Down 3D Cargo Delivery Truck with Spring Inertia Wobble
     function drawCart(cart) {
       ctx.save();
       ctx.translate(cart.x, cart.y);
       const isParked = cart.state === 'empty' || cart.state === 'loading' || cart.state === 'waiting';
-      const baseScale = isParked ? 0.92 : 0.78;
+      const baseScale = isParked ? 0.90 : 0.76;
 
-      // Damped spring-inertia wobble ("quán tính lắc qua lắc lại")
+      // Damped spring-inertia wobble ("quán tính lắc qua lắc lại") + subtle driving suspension bob
       const damp = cart.wobbleAmp * Math.exp(-cart.wobbleTime * 5.6);
       const sway = Math.sin(cart.wobbleTime * 29) * damp * cart.wobbleDir;
-      const squash = Math.cos(cart.wobbleTime * 22) * damp * 0.13;
+      const squash = Math.cos(cart.wobbleTime * 22) * damp * 0.12;
+      const isMoving = cart.waypoints.length > 0;
+      const rollBob = isMoving ? Math.sin(cart.drivePhase) * 0.032 : 0;
 
-      ctx.rotate(sway * 0.11);
-      ctx.scale(baseScale * (1 + squash), baseScale * (1 - squash * 0.85));
+      const totalRot = cart.angle + sway * 0.09;
+      ctx.rotate(totalRot);
+      ctx.scale(baseScale * (1 + squash - rollBob), baseScale * (1 - squash * 0.85 + rollBob));
 
-      // Soft shadow
-      ctx.fillStyle = 'rgba(35, 28, 20, 0.22)';
-      roundRect(-22, -16, 44, 38, 10);
+      // Soft ground drop shadow (elongated truck silhouette)
+      ctx.fillStyle = 'rgba(30, 24, 18, 0.22)';
+      roundRect(-20, -25, 42, 54, 9);
       ctx.fill();
 
-      // 4 wheels (neutral dark slate)
-      ctx.fillStyle = '#475569';
-      [[-23, -12], [17, -12], [-23, 5], [17, 5]].forEach(([wx, wy]) => {
-        roundRect(wx, wy, 6, 10, 3);
+      // 4 chunky truck tires (front axle under cab, rear axle under cargo bed)
+      ctx.fillStyle = '#334155';
+      [[-20.5, -21], [15.5, -21], [-20.5, 9], [15.5, 9]].forEach(([wx, wy]) => {
+        roundRect(wx, wy, 5, 11, 2.5);
         ctx.fill();
       });
 
-      // Stylized cart body (clean neutral cool light-gray / silver so it never clashes with any tile color!)
-      ctx.fillStyle = '#B8C2CF';
-      roundRect(-20, -18, 40, 36, 8);
+      // === REAR CARGO BED (Thùng xe chở hàng, y: -7 .. +24) ===
+      ctx.fillStyle = '#94A3B8';
+      roundRect(-18, -7, 36, 32, 6);
       ctx.fill();
-      ctx.fillStyle = '#E6ECF2';
-      roundRect(-20, -21, 40, 35, 8);
+      ctx.fillStyle = '#E2E8F0';
+      roundRect(-18, -9, 36, 31, 6);
       ctx.fill();
-      ctx.strokeStyle = '#8C99AA';
-      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 1.3;
       ctx.stroke();
 
-      // Subtle neutral inner tray recess on empty cart
-      ctx.fillStyle = '#D7E0EA';
-      roundRect(-14, -15, 28, 22, 5);
+      // Recessed cargo bed floor where the Hexa stack sits
+      ctx.fillStyle = '#CBD5E1';
+      roundRect(-14.5, -5.5, 29, 24, 4);
       ctx.fill();
-
-      // Handle bar
-      ctx.fillStyle = '#FFFFFF';
-      roundRect(-12, 11, 24, 4.5, 2);
-      ctx.fill();
-      ctx.strokeStyle = '#94A3B8';
+      // Subtle floor ribs
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.32)';
       ctx.lineWidth = 1;
+      for (let ry = -1; ry <= 14; ry += 5) {
+        ctx.beginPath();
+        ctx.moveTo(-12, ry);
+        ctx.lineTo(12, ry);
+        ctx.stroke();
+      }
+
+      // Rear taillights on tailgate
+      ctx.fillStyle = '#EF4444';
+      roundRect(-14, 20.5, 6, 2.6, 1.2);
+      ctx.fill();
+      roundRect(8, 20.5, 6, 2.6, 1.2);
+      ctx.fill();
+
+      // === FRONT CAB (Cabin đầu xe tải, y: -28 .. -8) ===
+      // Side mirrors
+      ctx.fillStyle = '#64748B';
+      roundRect(-21, -18, 4, 3.2, 1.2);
+      ctx.fill();
+      roundRect(17, -18, 4, 3.2, 1.2);
+      ctx.fill();
+
+      // Front bumper
+      ctx.fillStyle = '#94A3B8';
+      roundRect(-14, -29.5, 28, 3.8, 2);
+      ctx.fill();
+
+      // Cab body (clean neutral crisp white-silver)
+      ctx.fillStyle = '#CBD5E1';
+      roundRect(-16.5, -26.5, 33, 19, 6);
+      ctx.fill();
+      ctx.fillStyle = '#F8FAFC';
+      roundRect(-16.5, -28, 33, 18.5, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 1.3;
       ctx.stroke();
 
-      // Stacked smooth HEXA tiles inside cart (upper layers sway further with inertia!)
+      // Windshield (angled glass facing forward -Y!)
+      ctx.fillStyle = '#475569';
+      roundRect(-12.5, -25.5, 25, 7.5, 3);
+      ctx.fill();
+      // Diagonal windshield gloss reflection
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(-9, -24.5);
+      ctx.lineTo(-3, -24.5);
+      ctx.lineTo(-6.5, -19);
+      ctx.lineTo(-11, -19);
+      ctx.closePath();
+      ctx.fill();
+
+      // Cab roof cap
+      ctx.fillStyle = '#E2E8F0';
+      roundRect(-11.5, -16.5, 23, 5.5, 2.5);
+      ctx.fill();
+
+      // Warm headlights at front corners
+      ctx.fillStyle = '#FEF08A';
+      ctx.strokeStyle = '#CA8A04';
+      ctx.lineWidth = 0.8;
+      [[-11.5, -27.5], [11.5, -27.5]].forEach(([hx, hy]) => {
+        roundRect(hx - 2.6, hy - 1.4, 5.2, 2.8, 1.2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // === STACKED HEXA TILES IN CARGO BED (centered at y = +7.5) ===
       if (cart.count > 0) {
         const pal = PALETTE[cart.color];
         const layers = Math.min(7, Math.max(1, Math.ceil(cart.count / 2)));
+        const bedCenterY = 7.5;
         let topSwayX = 0;
         for (let l = 0; l < layers; l++) {
-          const ly = -2 - l * 2.7;
-          const lx = sway * l * 2.3;
+          const ly = bedCenterY - l * 2.5;
+          const lx = sway * l * 2.1;
           topSwayX = lx;
           ctx.fillStyle = pal.dark;
-          hexPath(lx, ly + 1.5, 16, 11.5, 0.18);
+          hexPath(lx, ly + 1.4, 14.2, 10.2, 0.18);
           ctx.fill();
           ctx.fillStyle = pal.main;
-          hexPath(lx, ly - 0.5, 16, 11.2, 0.18);
+          hexPath(lx, ly - 0.4, 14.2, 10.0, 0.18);
           ctx.fill();
         }
-        const topY = -2 - (layers - 1) * 2.7;
+        const topY = bedCenterY - (layers - 1) * 2.5;
         ctx.fillStyle = pal.light;
         ctx.globalAlpha = 0.52;
-        hexPath(topSwayX, topY - 2, 11.5, 6.2, 0.18);
+        hexPath(topSwayX, topY - 1.8, 10.2, 5.6, 0.18);
         ctx.fill();
         ctx.globalAlpha = 1;
 
-        // Large centered count directly on top of cart's hex stack
-        ctx.font = '900 14px system-ui, sans-serif';
+        // Keep count number upright & centered on top of the cargo stack!
+        ctx.save();
+        ctx.translate(topSwayX, topY - 0.2);
+        ctx.rotate(-totalRot);
+        ctx.font = '900 13.5px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = 'round';
-        ctx.lineWidth = 3.6;
-        ctx.strokeStyle = 'rgba(20, 28, 42, 0.75)';
-        ctx.strokeText(String(cart.count), topSwayX, topY - 0.2);
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = 'rgba(20, 28, 42, 0.78)';
+        ctx.strokeText(String(cart.count), 0, 0);
         ctx.fillStyle = '#FFFFFF';
-        ctx.fillText(String(cart.count), topSwayX, topY - 0.2);
+        ctx.fillText(String(cart.count), 0, 0);
+        ctx.restore();
       }
 
       ctx.restore();
