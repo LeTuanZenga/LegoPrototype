@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -19,30 +19,24 @@
     }
     body {
       margin: 0;
-      padding: 14px;
+      padding: 12px;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--fg);
       -webkit-font-smoothing: antialiased;
     }
-    .page-grid {
-      max-width: 1000px;
-      margin: 0 auto;
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 20px;
-      align-items: start;
-    }
-    @media (min-width: 900px) {
-      body { padding: 22px; }
-      .page-grid { grid-template-columns: minmax(340px, 430px) 1fr; }
-    }
     .card {
+      width: 100%;
+      max-width: 430px;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 14px;
-      box-shadow: 0 4px 16px rgba(40, 30, 20, 0.06);
+      border-radius: 20px;
+      padding: 12px;
+      box-shadow: 0 8px 28px rgba(40, 30, 20, 0.08);
     }
     .game-card {
       display: flex;
@@ -112,96 +106,33 @@
     .modal-title { margin: 0 0 8px; font-size: 18px; font-weight: 700; }
     .modal-desc { margin: 0 0 16px; font-size: 12px; color: var(--muted); line-height: 1.5; }
     .modal-actions { display: flex; justify-content: center; gap: 8px; }
-    .info-col { display: flex; flex-direction: column; gap: 16px; }
-    .info-card { padding: 20px; }
-    .info-title { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
-    .info-lead { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.55; }
-    .feature-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
-    @media (min-width: 560px) { .feature-grid { grid-template-columns: 1fr 1fr; } }
-    .feature-box {
-      padding: 12px;
-      border-radius: 12px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-    }
-    .feature-title { font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 4px; }
-    .feature-desc { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
-    .status-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-    .status-badge {
-      font-size: 12px; font-weight: 600; padding: 3px 10px;
-      border-radius: 999px; background: var(--secondary); color: var(--secondary-fg);
-    }
-    .bar-bg { width: 100%; height: 8px; border-radius: 999px; background: var(--secondary); overflow: hidden; margin-bottom: 8px; }
-    .bar-fill { height: 100%; background: var(--primary); transition: width 0.2s; }
-    .stat-foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
   </style>
 </head>
 <body>
-  <div class="page-grid">
-    <div class="card game-card">
-      <div class="toolbar">
-        <div class="btn-group">
-          <button id="lvl1Btn" class="btn btn-primary">Lv1: Corgi</button>
-          <button id="lvl2Btn" class="btn btn-secondary">Lv2: Nấm Đỏ</button>
-          <button id="lvl3Btn" class="btn btn-secondary">Lv3: Vịt Con</button>
-        </div>
-        <div class="btn-group">
-          <span id="progressText" class="mono-stat">0%</span>
-          <button id="restartBtn" class="btn btn-secondary">Chơi lại</button>
-        </div>
+  <div class="card game-card">
+    <div class="toolbar">
+      <div class="btn-group">
+        <button id="lvl1Btn" class="btn btn-primary">Lv1: Corgi</button>
+        <button id="lvl2Btn" class="btn btn-secondary">Lv2: Mushroom</button>
+        <button id="lvl3Btn" class="btn btn-secondary">Lv3: Duck</button>
       </div>
-
-      <div class="canvas-wrap">
-        <canvas id="gameCanvas"></canvas>
-        <div id="overlay" class="overlay hidden">
-          <div class="modal">
-            <div id="overlayEmoji" class="modal-emoji">🎉</div>
-            <h2 id="overlayTitle" class="modal-title">Chiến thắng!</h2>
-            <p id="overlayDesc" class="modal-desc">Bạn đã hoàn thành toàn bộ bức tranh pixel!</p>
-            <div class="modal-actions">
-              <button id="overlayPrimaryBtn" class="btn btn-primary">Chơi lại</button>
-              <button id="overlayNextBtn" class="btn btn-secondary hidden">Level tiếp</button>
-            </div>
-          </div>
-        </div>
+      <div class="btn-group">
+        <span id="progressText" class="mono-stat">0%</span>
+        <button id="restartBtn" class="btn btn-secondary">Restart</button>
       </div>
     </div>
 
-    <div class="info-col">
-      <div class="card info-card">
-        <h1 class="info-title">Hexa Pixel Builder — Playable Prototype</h1>
-        <p class="info-lead">
-          Chạm vào <b>hàng đầu tiên</b> của 3 cột miếng lục giác trơn phía dưới để nhảy cả cụm vào xe đẩy trống. Xe sẽ tự chạy thẳng vào tranh xây từng ô màu và mở đường mới!
-        </p>
-        <div class="feature-grid">
-          <div class="feature-box">
-            <div class="feature-title">Xây Tranh Lục Giác (Hexa 14×14)</div>
-            <p class="feature-desc">Đảo ngược <i>Colony Flow</i>: ghép miếng trơn bóng lấp các ô đế lõm 2×2 để mở đường phẳng tiến sâu vào tranh.</p>
+    <div class="canvas-wrap">
+      <canvas id="gameCanvas"></canvas>
+      <div id="overlay" class="overlay hidden">
+        <div class="modal">
+          <div id="overlayEmoji" class="modal-emoji">🎉</div>
+          <h2 id="overlayTitle" class="modal-title">You Win!</h2>
+          <p id="overlayDesc" class="modal-desc">You completed the entire pixel picture!</p>
+          <div class="modal-actions">
+            <button id="overlayPrimaryBtn" class="btn btn-primary">Play Again</button>
+            <button id="overlayNextBtn" class="btn btn-secondary hidden">Next Level</button>
           </div>
-          <div class="feature-box">
-            <div class="feature-title">Đảo Ngược Hexa Sort</div>
-            <p class="feature-desc">Xe chở chồng lục giác chạy vào tranh, ưu tiên rải nhanh các ô liền kề rồi tìm ô khả dụng gần nhất.</p>
-          </div>
-          <div class="feature-box">
-            <div class="feature-title">3 Cột Pack × 2 Hàng</div>
-            <p class="feature-desc">Nhảy cả cụm có quán tính lắc vào 4 xe đặt sẵn trên slot; hết miếng xe tự quay về slot đợi lượt mới.</p>
-          </div>
-          <div class="feature-box">
-            <div class="feature-title">Thắng / Thua</div>
-            <p class="feature-desc"><b>Thắng:</b> Hoàn thiện 100% bức tranh.<br /><b>Thua:</b> Đầy cả 4 slot chờ và không còn đường ghép tiếp.</p>
-          </div>
-        </div>
-      </div>
-
-      <div class="card info-card">
-        <div class="status-row">
-          <span style="font-size:13px;font-weight:700;">Trạng thái ván chơi</span>
-          <span id="statusBadge" class="status-badge">Đang chơi</span>
-        </div>
-        <div class="bar-bg"><div id="progressBar" class="bar-fill" style="width:0%"></div></div>
-        <div class="stat-foot">
-          <span id="cellsStat">Đã ghép: 0 / 196 ô</span>
-          <span id="slotsStat">Slot đang dùng: 0 / 4</span>
         </div>
       </div>
     </div>
@@ -212,10 +143,6 @@
     const ctx = canvas.getContext('2d');
 
     const progressText = document.getElementById('progressText');
-    const progressBar = document.getElementById('progressBar');
-    const cellsStat = document.getElementById('cellsStat');
-    const slotsStat = document.getElementById('slotsStat');
-    const statusBadge = document.getElementById('statusBadge');
     const overlay = document.getElementById('overlay');
     const overlayEmoji = document.getElementById('overlayEmoji');
     const overlayTitle = document.getElementById('overlayTitle');
@@ -264,7 +191,7 @@
         ].map(r => r.split(''))
       },
       {
-        name: 'Nấm Đỏ',
+        name: 'Mushroom',
         grid: [
           'BBBBBRRRRBBBBB',
           'BBBRRWWWRRRBBB',
@@ -283,7 +210,7 @@
         ].map(r => r.split(''))
       },
       {
-        name: 'Vịt Con',
+        name: 'Duck',
         // 3 contiguous bottom zones (G=16, W=24, R=16) so clicking all 3 front packs clears all 3 immediately!
         frontClearPacks: [
           { color: 'G', count: 16 },
@@ -535,19 +462,6 @@
       const total = GRID_N * GRID_N;
       const pct = Math.round((done / total) * 100);
       progressText.textContent = `${pct}%`;
-      progressBar.style.width = `${pct}%`;
-      cellsStat.textContent = `Đã ghép: ${done} / ${total} ô`;
-
-      const usedSlots = slots.filter(c => c.state !== 'empty').length;
-      slotsStat.textContent = `Slot đang dùng: ${usedSlots} / 4`;
-
-      if (gameState === 'won' || gameState === 'celebrating') {
-        statusBadge.textContent = 'Chiến thắng!';
-      } else if (gameState === 'lost') {
-        statusBadge.textContent = 'Thua cuộc';
-      } else {
-        statusBadge.textContent = 'Đang chơi';
-      }
     }
 
     // BFS Reachability from bottom edge (row = GRID_N) through all FILLED cells
@@ -867,9 +781,9 @@
       gameState = 'won';
       updateHUD();
       overlayEmoji.textContent = '🎉';
-      overlayTitle.textContent = 'Hoàn thành bức tranh!';
-      overlayDesc.textContent = `Bạn đã ghép kín 100% bức tranh ${LEVELS[currentLevelIdx].name}!`;
-      overlayPrimaryBtn.textContent = 'Chơi lại';
+      overlayTitle.textContent = 'Picture Complete!';
+      overlayDesc.textContent = `You completed 100% of the ${LEVELS[currentLevelIdx].name} picture!`;
+      overlayPrimaryBtn.textContent = 'Play Again';
       overlayNextBtn.classList.toggle('hidden', currentLevelIdx >= LEVELS.length - 1);
       overlay.classList.remove('hidden');
     }
@@ -898,9 +812,9 @@
         gameState = 'lost';
         updateHUD();
         overlayEmoji.textContent = '😅';
-        overlayTitle.textContent = 'Đầy 4 slot chờ!';
-        overlayDesc.textContent = 'Cả 4 xe đều không còn ô cùng màu đang mở đường để ghép tiếp.';
-        overlayPrimaryBtn.textContent = 'Thử lại';
+        overlayTitle.textContent = 'All 4 Slots Full!';
+        overlayDesc.textContent = 'All 4 carts are blocked with no matching open path left.';
+        overlayPrimaryBtn.textContent = 'Try Again';
         overlayNextBtn.classList.add('hidden');
         overlay.classList.remove('hidden');
       }
