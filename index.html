@@ -1,0 +1,1820 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hexa Pixel Builder — Playable Prototype</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :root {
+      --bg: #f5efe6;
+      --card: #ffffff;
+      --border: #e2d6c3;
+      --fg: #1e293b;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --secondary: #f3ede2;
+      --secondary-fg: #334155;
+    }
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      -webkit-font-smoothing: antialiased;
+    }
+    .page-grid {
+      max-width: 1000px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (min-width: 900px) {
+      body { padding: 22px; }
+      .page-grid { grid-template-columns: minmax(340px, 430px) 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 4px 16px rgba(40, 30, 20, 0.06);
+    }
+    .game-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .toolbar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .btn-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn {
+      padding: 6px 10px;
+      border-radius: 9px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+      border: 1px solid transparent;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--primary); color: var(--primary-fg); }
+    .btn-secondary { background: var(--secondary); color: var(--secondary-fg); border-color: var(--border); font-weight: 500; }
+    .mono-stat { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 700; color: var(--muted); }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 2px solid var(--border);
+      box-shadow: 0 8px 24px rgba(40, 30, 20, 0.1);
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #gameCanvas { width: 100%; display: block; cursor: pointer; touch-action: manipulation; }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.56);
+      backdrop-filter: blur(2px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .hidden { display: none !important; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px;
+      text-align: center;
+      max-width: 280px;
+      width: 100%;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+    }
+    .modal-emoji { font-size: 40px; margin-bottom: 8px; }
+    .modal-title { margin: 0 0 8px; font-size: 18px; font-weight: 700; }
+    .modal-desc { margin: 0 0 16px; font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .modal-actions { display: flex; justify-content: center; gap: 8px; }
+    .info-col { display: flex; flex-direction: column; gap: 16px; }
+    .info-card { padding: 20px; }
+    .info-title { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
+    .info-lead { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.55; }
+    .feature-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 560px) { .feature-grid { grid-template-columns: 1fr 1fr; } }
+    .feature-box {
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .feature-title { font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 4px; }
+    .feature-desc { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .status-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .status-badge {
+      font-size: 12px; font-weight: 600; padding: 3px 10px;
+      border-radius: 999px; background: var(--secondary); color: var(--secondary-fg);
+    }
+    .bar-bg { width: 100%; height: 8px; border-radius: 999px; background: var(--secondary); overflow: hidden; margin-bottom: 8px; }
+    .bar-fill { height: 100%; background: var(--primary); transition: width 0.2s; }
+    .stat-foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="page-grid">
+    <div class="card game-card">
+      <div class="toolbar">
+        <div class="btn-group">
+          <button id="lvl1Btn" class="btn btn-primary">Lv1: Corgi</button>
+          <button id="lvl2Btn" class="btn btn-secondary">Lv2: Nấm Đỏ</button>
+          <button id="lvl3Btn" class="btn btn-secondary">Lv3: Vịt Con</button>
+        </div>
+        <div class="btn-group">
+          <span id="progressText" class="mono-stat">0%</span>
+          <button id="restartBtn" class="btn btn-secondary">Chơi lại</button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="gameCanvas"></canvas>
+        <div id="overlay" class="overlay hidden">
+          <div class="modal">
+            <div id="overlayEmoji" class="modal-emoji">🎉</div>
+            <h2 id="overlayTitle" class="modal-title">Chiến thắng!</h2>
+            <p id="overlayDesc" class="modal-desc">Bạn đã hoàn thành toàn bộ bức tranh pixel!</p>
+            <div class="modal-actions">
+              <button id="overlayPrimaryBtn" class="btn btn-primary">Chơi lại</button>
+              <button id="overlayNextBtn" class="btn btn-secondary hidden">Level tiếp</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-col">
+      <div class="card info-card">
+        <h1 class="info-title">Hexa Pixel Builder — Playable Prototype</h1>
+        <p class="info-lead">
+          Chạm vào <b>hàng đầu tiên</b> của 3 cột miếng lục giác trơn phía dưới để nhảy cả cụm vào xe đẩy trống. Xe sẽ tự chạy thẳng vào tranh xây từng ô màu và mở đường mới!
+        </p>
+        <div class="feature-grid">
+          <div class="feature-box">
+            <div class="feature-title">Xây Tranh Lục Giác (Hexa 14×14)</div>
+            <p class="feature-desc">Đảo ngược <i>Colony Flow</i>: ghép miếng trơn bóng lấp các ô đế lõm 2×2 để mở đường phẳng tiến sâu vào tranh.</p>
+          </div>
+          <div class="feature-box">
+            <div class="feature-title">Đảo Ngược Hexa Sort</div>
+            <p class="feature-desc">Xe chở chồng lục giác chạy vào tranh, ưu tiên rải nhanh các ô liền kề rồi tìm ô khả dụng gần nhất.</p>
+          </div>
+          <div class="feature-box">
+            <div class="feature-title">3 Cột Pack × 2 Hàng</div>
+            <p class="feature-desc">Nhảy cả cụm có quán tính lắc vào 4 xe đặt sẵn trên slot; hết miếng xe tự quay về slot đợi lượt mới.</p>
+          </div>
+          <div class="feature-box">
+            <div class="feature-title">Thắng / Thua</div>
+            <p class="feature-desc"><b>Thắng:</b> Hoàn thiện 100% bức tranh.<br /><b>Thua:</b> Đầy cả 4 slot chờ và không còn đường ghép tiếp.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card info-card">
+        <div class="status-row">
+          <span style="font-size:13px;font-weight:700;">Trạng thái ván chơi</span>
+          <span id="statusBadge" class="status-badge">Đang chơi</span>
+        </div>
+        <div class="bar-bg"><div id="progressBar" class="bar-fill" style="width:0%"></div></div>
+        <div class="stat-foot">
+          <span id="cellsStat">Đã ghép: 0 / 196 ô</span>
+          <span id="slotsStat">Slot đang dùng: 0 / 4</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const progressText = document.getElementById('progressText');
+    const progressBar = document.getElementById('progressBar');
+    const cellsStat = document.getElementById('cellsStat');
+    const slotsStat = document.getElementById('slotsStat');
+    const statusBadge = document.getElementById('statusBadge');
+    const overlay = document.getElementById('overlay');
+    const overlayEmoji = document.getElementById('overlayEmoji');
+    const overlayTitle = document.getElementById('overlayTitle');
+    const overlayDesc = document.getElementById('overlayDesc');
+    const overlayPrimaryBtn = document.getElementById('overlayPrimaryBtn');
+    const overlayNextBtn = document.getElementById('overlayNextBtn');
+    const lvl1Btn = document.getElementById('lvl1Btn');
+    const lvl2Btn = document.getElementById('lvl2Btn');
+    const lvl3Btn = document.getElementById('lvl3Btn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    // Logical 9:16 canvas dimensions
+    const W = 450;
+    const H = 820;
+
+    // Stylized Casual Puzzle Palette
+    const PALETTE = {
+      B: { main: '#57C1F0', light: '#8ED9FA', dark: '#2E91C2' }, // Sky Blue
+      Y: { main: '#FFD43B', light: '#FFE684', dark: '#D69E0E' }, // Sunny Yellow
+      O: { main: '#FF8C32', light: '#FFB574', dark: '#C85E0B' }, // Orange
+      W: { main: '#FFF5E1', light: '#FFFFFF', dark: '#D6C4A4' }, // Cream White
+      K: { main: '#3F4A63', light: '#657394', dark: '#242B3B' }, // Charcoal
+      R: { main: '#FF4D5A', light: '#FF858F', dark: '#C82333' }, // Coral Red
+      G: { main: '#46C96B', light: '#7FE29B', dark: '#239445' }, // Grass Green
+    };
+
+    // Detailed 14x14 Pixel Art Levels (STRICTLY 1 SOLID COLOR PER CELL!)
+    const LEVELS = [
+      {
+        name: 'Corgi',
+        grid: [
+          'BBBBBBBBBBBYYB',
+          'BBOOBBBBOOBYYY',
+          'BBOWOBBOWOBBYB',
+          'BBOOOOOOOOBBBB',
+          'BBOOOWWOOOBBBB',
+          'BBOKOWWOKOBBBB',
+          'BBOOWWKWOOOBBB',
+          'BBBWWWWWWBBBBB',
+          'BBBRRRRRRBBBBB',
+          'BBOOWWYWOOOOBB',
+          'BOOOWWWWOOOOOB',
+          'GGOOWWWWOOOOGG',
+          'GGGWGGGGWGGGGG',
+          'GGRRGGGGGGRRGG',
+        ].map(r => r.split(''))
+      },
+      {
+        name: 'Nấm Đỏ',
+        grid: [
+          'BBBBBRRRRBBBBB',
+          'BBBRRWWWRRRBBB',
+          'BBRRWWWWWRRRBB',
+          'BBRRRWWWRWWRBB',
+          'BRRRRRRRRWWWRB',
+          'BRWWRRRRRRRWRB',
+          'BRWWRRRRRRRRRB',
+          'BRRRRRRRRRRRRB',
+          'BBBBWWWWWWBBBB',
+          'BBBBWWKWWKBBBB',
+          'BBBBWWWWWWBBBB',
+          'GGGBBWWWWBBGGG',
+          'GGGGWWWWWWGGGG',
+          'GGRRGGGGGGYYGG',
+        ].map(r => r.split(''))
+      },
+      {
+        name: 'Vịt Con',
+        // 3 contiguous bottom zones (G=16, W=24, R=16) so clicking all 3 front packs clears all 3 immediately!
+        frontClearPacks: [
+          { color: 'G', count: 16 },
+          { color: 'W', count: 24 },
+          { color: 'R', count: 16 },
+        ],
+        grid: [
+          'BBBBBYYYBBBBBB',
+          'BBBBYYYYYBBBBB',
+          'BBBBYKYYYBBBBB',
+          'BBOOYYYYYBBBBB',
+          'BBBBRRRRRBBBBB',
+          'BBBYYYYYYYYBBB',
+          'BBYYYWWWYYYYBB',
+          'BBYYYWWWYYYYBB',
+          'BBBYYYYYYYYBBB',
+          'BBBBYYYYYYBBBB',
+          'GGGGWWWWWWRRRR',
+          'GGGGWWWWWWRRRR',
+          'GGGGWWWWWWRRRR',
+          'GGGGWWWWWWRRRR',
+        ].map(r => r.split(''))
+      }
+    ];
+
+    let currentLevelIdx = 0;
+    const GRID_N = 14;
+
+    // Honeycomb Hexagonal Board layout constants (Pointy-Top odd-r hex grid)
+    const HEX_R = 16.0;
+    const HEX_W = Math.sqrt(3) * HEX_R; // ~27.71px
+    const HEX_ROW_STEP = 1.5 * HEX_R;   // 24px
+    const CELL = HEX_W;
+    const BOARD_W = (GRID_N + 0.5) * HEX_W; // ~401.8px
+    const BOARD_H = (GRID_N - 1) * HEX_ROW_STEP + 2 * HEX_R; // 344px
+    const BOARD_X = (W - BOARD_W) / 2;
+    const BOARD_Y = 122; // Shifted downward for clean top space
+
+    // Subtle 4-slot cart zone shifted downward
+    const DOCK_Y = 500;
+    const SLOT_W = 86;
+    const SLOT_H = 62;
+    const SLOT_GAP = 14;
+    const SLOT_START_X = (W - (4 * SLOT_W + 3 * SLOT_GAP)) / 2;
+
+    // Compact bottom 3-column × 2-row strictly visible sliding queue tray
+    const TRAY_X = 18;
+    const TRAY_Y = 594;
+    const TRAY_W = W - 36;
+    const TRAY_H = 208;
+    const NUM_COLS = 3;
+
+    // Game State
+    let gridColors = [];
+    let filled = [];
+    let reserved = [];
+    let slots = []; // 4 persistent Cart objects parked on slots 0..3
+    let loadingStacks = []; // Whole hex stacks jumping in an arc from tray -> cart with inertia wobble
+    let columns = [[], [], []]; // Queue of stacks per column
+    let flyingTiles = []; // Fast reverse-Hexa-Sort tiles from cart -> board
+    let popEffects = []; // Small landing sparkles
+    let fireworks = []; // Gentle celebratory firework particles
+    let winDelayTimer = 0; // 1-second celebration delay before showing Win popup
+    let winBurstStage = 0;
+    let gameState = 'playing'; // 'playing' | 'celebrating' | 'won' | 'lost'
+    let hoveredCol = -1;
+    let lastTs = 0;
+
+    function createEmptyCart(slotIdx) {
+      const pos = getSlotCenter(slotIdx);
+      return {
+        slotIdx,
+        color: null,
+        count: 0,
+        x: pos.x,
+        y: pos.y,
+        waypoints: [],
+        state: 'empty', // 'empty' | 'loading' | 'driving' | 'returning' | 'waiting'
+        fireCooldown: 0,
+        inFlightCount: 0,
+        wobbleTime: 99,
+        wobbleAmp: 0,
+        wobbleDir: 1,
+        targetR: -1,
+        targetC: -1,
+      };
+    }
+
+    function getSlotCenter(idx) {
+      return {
+        x: SLOT_START_X + idx * (SLOT_W + SLOT_GAP) + SLOT_W / 2,
+        y: DOCK_Y + SLOT_H / 2,
+      };
+    }
+
+    function getCellCenter(r, c) {
+      const xOffset = (r % 2 === 1) ? 0.5 * HEX_W : 0;
+      return {
+        x: BOARD_X + (c + 0.5) * HEX_W + xOffset,
+        y: BOARD_Y + HEX_R + r * HEX_ROW_STEP,
+      };
+    }
+
+    // 6-way honeycomb neighbors for pointy-top odd-r hex grid
+    function getHexNeighbors(r, c) {
+      const dirs = (r % 2 === 0)
+        ? [[-1, -1], [-1, 0], [0, -1], [0, 1], [1, -1], [1, 0]]
+        : [[-1, 0], [-1, 1], [0, -1], [0, 1], [1, 0], [1, 1]];
+      const out = [];
+      for (const [dr, dc] of dirs) {
+        const nr = r + dr;
+        const nc = c + dc;
+        if (nr >= 0 && nr < GRID_N && nc >= 0 && nc < GRID_N) {
+          out.push([nr, nc]);
+        }
+      }
+      return out;
+    }
+
+    function getQueuePos(colIdx, queueIndex) {
+      const colW = TRAY_W / NUM_COLS;
+      const x = TRAY_X + colW * (colIdx + 0.5);
+      // Strictly 2 rows visible inside compact tray (Row 0 front clickable, Row 1 behind)
+      const rowSpacing = 88;
+      const y = TRAY_Y + 68 + queueIndex * rowSpacing;
+      return { x, y };
+    }
+
+    // Build solvable 3-column queues (supports optional guaranteed 3-pack instant clear front row!)
+    function generateLevelQueues(grid, level) {
+      const totals = {};
+      const lowestRow = {}; // Largest row index (closest to bottom edge = 13) where color appears
+
+      for (let r = 0; r < GRID_N; r++) {
+        for (let c = 0; c < GRID_N; c++) {
+          const col = grid[r][c];
+          totals[col] = (totals[col] || 0) + 1;
+          if (lowestRow[col] === undefined || r > lowestRow[col]) {
+            lowestRow[col] = r;
+          }
+        }
+      }
+
+      const cols = Array.from({ length: NUM_COLS }, () => []);
+
+      // Optional guaranteed instant-clear front 3 packs (e.g. Level 3)
+      if (level && level.frontClearPacks) {
+        level.frontClearPacks.forEach((fp, colIdx) => {
+          if (colIdx < NUM_COLS && totals[fp.color] >= fp.count) {
+            totals[fp.color] -= fp.count;
+            const pos = getQueuePos(colIdx, 0);
+            cols[colIdx].push({
+              color: fp.color,
+              count: fp.count,
+              x: pos.x,
+              y: pos.y,
+              targetY: pos.y,
+              scale: 1,
+              targetScale: 1,
+            });
+          }
+        });
+      }
+
+      // Split remaining color totals into larger packs (typically 14..22 tiles per pack)
+      const allPacks = [];
+      for (const [color, total] of Object.entries(totals)) {
+        if (total <= 0) continue;
+        let numPacks;
+        if (total <= 18) {
+          numPacks = 1;
+        } else {
+          numPacks = Math.ceil(total / 20);
+        }
+        const base = Math.floor(total / numPacks);
+        const extra = total % numPacks;
+        for (let p = 0; p < numPacks; p++) {
+          const count = base + (p < extra ? 1 : 0);
+          const depthScore = (GRID_N - 1 - lowestRow[color]) + p * 6.5;
+          allPacks.push({ color, count, packIdx: p, depthScore });
+        }
+      }
+
+      // Sort by depthScore ascending (bottom-accessible colors first, deeper packs behind)
+      allPacks.sort((a, b) => {
+        if (a.depthScore !== b.depthScore) return a.depthScore - b.depthScore;
+        return b.count - a.count;
+      });
+
+      allPacks.forEach((item, idx) => {
+        const colIdx = idx % NUM_COLS;
+        const qIdx = cols[colIdx].length;
+        const pos = getQueuePos(colIdx, qIdx);
+        cols[colIdx].push({
+          color: item.color,
+          count: item.count,
+          x: pos.x,
+          y: pos.y,
+          targetY: pos.y,
+          scale: qIdx === 0 ? 1 : 0.88,
+          targetScale: qIdx === 0 ? 1 : 0.88,
+        });
+      });
+
+      return cols;
+    }
+
+    function startLevel(idx) {
+      currentLevelIdx = idx;
+      const lvl = LEVELS[idx];
+      gridColors = lvl.grid.map(r => [...r]);
+      filled = Array.from({ length: GRID_N }, () => Array(GRID_N).fill(false));
+      reserved = Array.from({ length: GRID_N }, () => Array(GRID_N).fill(false));
+      slots = [0, 1, 2, 3].map(i => createEmptyCart(i));
+      loadingStacks = [];
+      flyingTiles = [];
+      popEffects = [];
+      fireworks = [];
+      winDelayTimer = 0;
+      winBurstStage = 0;
+      columns = generateLevelQueues(gridColors, lvl);
+      gameState = 'playing';
+
+      overlay.classList.add('hidden');
+      updateLevelButtons();
+      updateHUD();
+    }
+
+    function updateLevelButtons() {
+      const activeCls = 'btn btn-primary';
+      const idleCls = 'btn btn-secondary';
+      lvl1Btn.className = currentLevelIdx === 0 ? activeCls : idleCls;
+      lvl2Btn.className = currentLevelIdx === 1 ? activeCls : idleCls;
+      lvl3Btn.className = currentLevelIdx === 2 ? activeCls : idleCls;
+    }
+
+    function countFilled() {
+      let n = 0;
+      for (let r = 0; r < GRID_N; r++) {
+        for (let c = 0; c < GRID_N; c++) {
+          if (filled[r][c]) n++;
+        }
+      }
+      return n;
+    }
+
+    function updateHUD() {
+      const done = countFilled();
+      const total = GRID_N * GRID_N;
+      const pct = Math.round((done / total) * 100);
+      progressText.textContent = `${pct}%`;
+      progressBar.style.width = `${pct}%`;
+      cellsStat.textContent = `Đã ghép: ${done} / ${total} ô`;
+
+      const usedSlots = slots.filter(c => c.state !== 'empty').length;
+      slotsStat.textContent = `Slot đang dùng: ${usedSlots} / 4`;
+
+      if (gameState === 'won' || gameState === 'celebrating') {
+        statusBadge.textContent = 'Chiến thắng!';
+      } else if (gameState === 'lost') {
+        statusBadge.textContent = 'Thua cuộc';
+      } else {
+        statusBadge.textContent = 'Đang chơi';
+      }
+    }
+
+    // BFS Reachability from bottom edge (row = GRID_N) through all FILLED cells
+    function computeReachable(color) {
+      const passableVisited = Array.from({ length: GRID_N }, () => Array(GRID_N).fill(false));
+      const parentMap = new Map(); // key "r,c" -> parent "pr,pc" or null
+      const queue = [];
+      const targets = []; // { r, c, standR, standC }
+      const targetSeen = new Set();
+
+      // Bottom apron entry: any filled cell on row GRID_N-1 is passable; any unfilled matching cell on row GRID_N-1 is targetable from (GRID_N, c)
+      for (let c = 0; c < GRID_N; c++) {
+        if (filled[GRID_N - 1][c]) {
+          passableVisited[GRID_N - 1][c] = true;
+          parentMap.set(`${GRID_N - 1},${c}`, `${GRID_N},${c}`);
+          queue.push([GRID_N - 1, c]);
+        } else if (!reserved[GRID_N - 1][c] && gridColors[GRID_N - 1][c] === color) {
+          const key = `${GRID_N - 1},${c}`;
+          if (!targetSeen.has(key)) {
+            targetSeen.add(key);
+            targets.push({ r: GRID_N - 1, c, standR: GRID_N, standC: c });
+          }
+        }
+      }
+
+      let head = 0;
+      while (head < queue.length) {
+        const [r, c] = queue[head++];
+        for (const [nr, nc] of getHexNeighbors(r, c)) {
+          if (filled[nr][nc]) {
+            if (!passableVisited[nr][nc]) {
+              passableVisited[nr][nc] = true;
+              parentMap.set(`${nr},${nc}`, `${r},${c}`);
+              queue.push([nr, nc]);
+            }
+          } else if (!reserved[nr][nc] && gridColors[nr][nc] === color) {
+            const key = `${nr},${nc}`;
+            if (!targetSeen.has(key)) {
+              targetSeen.add(key);
+              targets.push({ r: nr, c: nc, standR: r, standC: c });
+            }
+          }
+        }
+      }
+
+      return { targets, passableVisited };
+    }
+
+    // Shortest path on honeycomb hex grid (filled cells + virtual apron row GRID_N)
+    function findGridPath(startR, startC, goalR, goalC) {
+      const clampR = Math.max(0, Math.min(GRID_N, Math.round(startR)));
+      const clampC = Math.max(0, Math.min(GRID_N - 1, Math.round(startC)));
+
+      const visited = new Set([`${clampR},${clampC}`]);
+      const parent = new Map();
+      const q = [[clampR, clampC]];
+
+      let head = 0;
+      let found = false;
+      while (head < q.length) {
+        const [r, c] = q[head++];
+        if (r === goalR && c === goalC) {
+          found = true;
+          break;
+        }
+        const neighbors = [];
+        if (r === GRID_N) {
+          // Virtual apron below board: move left/right along apron or step up onto row GRID_N-1
+          if (c > 0) neighbors.push([GRID_N, c - 1]);
+          if (c < GRID_N - 1) neighbors.push([GRID_N, c + 1]);
+          neighbors.push([GRID_N - 1, c]);
+        } else {
+          for (const [nr, nc] of getHexNeighbors(r, c)) {
+            neighbors.push([nr, nc]);
+          }
+          if (r === GRID_N - 1) {
+            neighbors.push([GRID_N, c]);
+          }
+        }
+        for (const [nr, nc] of neighbors) {
+          const key = `${nr},${nc}`;
+          if (visited.has(key)) continue;
+          if (nr === GRID_N || filled[nr][nc]) {
+            visited.add(key);
+            parent.set(key, `${r},${c}`);
+            q.push([nr, nc]);
+          }
+        }
+      }
+
+      if (!found) {
+        return [{ r: GRID_N, c: clampC }, { r: GRID_N, c: goalC }, { r: goalR, c: goalC }];
+      }
+
+      const path = [];
+      let cur = `${goalR},${goalC}`;
+      while (cur) {
+        const [pr, pc] = cur.split(',').map(Number);
+        path.push({ r: pr, c: pc });
+        cur = parent.get(cur);
+      }
+      path.reverse();
+      return path;
+    }
+
+    function gridToWorld(r, c) {
+      if (r >= GRID_N) {
+        const xOffset = ((GRID_N - 1) % 2 === 1) ? 0.5 * HEX_W : 0;
+        return {
+          x: BOARD_X + (c + 0.5) * HEX_W + xOffset,
+          y: BOARD_Y + BOARD_H + 14,
+        };
+      }
+      return getCellCenter(r, c);
+    }
+
+    function worldToGrid(x, y) {
+      if (y > BOARD_Y + BOARD_H) {
+        const c = Math.max(0, Math.min(GRID_N - 1, Math.round((x - BOARD_X) / HEX_W - 0.5)));
+        return { r: GRID_N, c };
+      }
+      const r = Math.max(0, Math.min(GRID_N - 1, Math.round((y - (BOARD_Y + HEX_R)) / HEX_ROW_STEP)));
+      const xOffset = (r % 2 === 1) ? 0.5 : 0;
+      const c = Math.max(0, Math.min(GRID_N - 1, Math.round((x - BOARD_X) / HEX_W - 0.5 - xOffset)));
+      return { r, c };
+    }
+
+    // Spawn a fast reverse-Hexa-Sort flying tile from cart -> (tr, tc)
+    function fireTileFromCart(cart, tr, tc) {
+      reserved[tr][tc] = true;
+      cart.count--;
+      cart.inFlightCount++;
+      const dest = getCellCenter(tr, tc);
+      flyingTiles.push({
+        cart,
+        color: cart.color,
+        sx: cart.x,
+        sy: cart.y - 8,
+        ex: dest.x,
+        ey: dest.y,
+        tr,
+        tc,
+        t: 0,
+        duration: 0.17, // Fast, snappy Hexa-Sort reverse flip!
+      });
+    }
+
+    // Helper: check if (tr, tc) is an immediate 6-way hex neighbor of (curR, curC)
+    function isImmediateHexNeighbor(curR, curC, tr, tc) {
+      if (curR >= GRID_N) {
+        return tr === GRID_N - 1 && Math.abs(tc - curC) <= 1;
+      }
+      for (const [nr, nc] of getHexNeighbors(curR, curC)) {
+        if (nr === tr && nc === tc) return true;
+      }
+      return false;
+    }
+
+    // Check if this cart has a tile in mid-air landing on an immediate neighbor of (curR, curC)
+    function hasInFlightImmediate(cart, curR, curC) {
+      return flyingTiles.some(ft => ft.cart === cart && isImmediateHexNeighbor(curR, curC, ft.tr, ft.tc));
+    }
+
+    // Pick next target & exact shortest path: (1) immediate hex neighbors first -> (2) BFS nearest reachable target!
+    function assignNextTarget(cart) {
+      if (cart.count <= 0) return false;
+
+      const curG = worldToGrid(cart.x, cart.y);
+      const startR = Math.max(0, Math.min(GRID_N, Math.round(curG.r)));
+      const startC = Math.max(0, Math.min(GRID_N - 1, Math.round(curG.c)));
+
+      // Step 1: Check immediate 6-way hex neighbors at current position FIRST
+      const immediateCandidates = (startR >= GRID_N)
+        ? [[GRID_N - 1, startC], [GRID_N - 1, startC - 1], [GRID_N - 1, startC + 1]]
+            .filter(([r, c]) => c >= 0 && c < GRID_N)
+        : getHexNeighbors(startR, startC);
+
+      let bestImm = null;
+      let bestImmDist = Infinity;
+      for (const [nr, nc] of immediateCandidates) {
+        if (!filled[nr][nc] && !reserved[nr][nc] && gridColors[nr][nc] === cart.color) {
+          const p = getCellCenter(nr, nc);
+          const d = Math.hypot(p.x - cart.x, p.y - cart.y);
+          if (d < bestImmDist) {
+            bestImmDist = d;
+            bestImm = { r: nr, c: nc };
+          }
+        }
+      }
+      if (bestImm) {
+        cart.waypoints = [];
+        cart.targetR = bestImm.r;
+        cart.targetC = bestImm.c;
+        cart.state = 'driving';
+        return true;
+      }
+
+      // Step 2: Single BFS from (startR, startC) over passable cells to find the NEAREST reachable matching target!
+      const startKey = `${startR},${startC}`;
+      const visited = new Set([startKey]);
+      const parent = new Map();
+      const q = [{ r: startR, c: startC, d: 0 }];
+
+      let minSteps = Infinity;
+      let bestChoice = null; // { standR, standC, r, c, worldDist }
+      let head = 0;
+
+      while (head < q.length) {
+        const { r, c, d } = q[head++];
+        if (d > minSteps) break;
+
+        // Check targetable adjacent cells from standing position (r, c)
+        const adjTargets = (r === GRID_N)
+          ? [[GRID_N - 1, c]]
+          : getHexNeighbors(r, c);
+
+        for (const [tr, tc] of adjTargets) {
+          if (!filled[tr][tc] && !reserved[tr][tc] && gridColors[tr][tc] === cart.color) {
+            const p = getCellCenter(tr, tc);
+            const wd = Math.hypot(p.x - cart.x, p.y - cart.y);
+            if (d < minSteps || (d === minSteps && (!bestChoice || wd < bestChoice.worldDist))) {
+              minSteps = d;
+              bestChoice = { standR: r, standC: c, r: tr, c: tc, worldDist: wd };
+            }
+          }
+        }
+
+        if (d >= minSteps) continue;
+
+        // Expand BFS to neighboring passable cells (filled cells + virtual apron row GRID_N)
+        const nextPassable = [];
+        if (r === GRID_N) {
+          if (c > 0) nextPassable.push([GRID_N, c - 1]);
+          if (c < GRID_N - 1) nextPassable.push([GRID_N, c + 1]);
+          nextPassable.push([GRID_N - 1, c]);
+        } else {
+          for (const [nr, nc] of getHexNeighbors(r, c)) {
+            nextPassable.push([nr, nc]);
+          }
+          if (r === GRID_N - 1) {
+            nextPassable.push([GRID_N, c]);
+          }
+        }
+
+        for (const [nr, nc] of nextPassable) {
+          const key = `${nr},${nc}`;
+          if (visited.has(key)) continue;
+          if (nr === GRID_N || filled[nr][nc]) {
+            visited.add(key);
+            parent.set(key, `${r},${c}`);
+            q.push({ r: nr, c: nc, d: d + 1 });
+          }
+        }
+      }
+
+      if (!bestChoice) return false;
+
+      // Reconstruct exact shortest path from (startR, startC) -> (bestChoice.standR, bestChoice.standC)
+      const path = [];
+      let cur = `${bestChoice.standR},${bestChoice.standC}`;
+      while (cur) {
+        const [pr, pc] = cur.split(',').map(Number);
+        path.push({ r: pr, c: pc });
+        cur = parent.get(cur);
+      }
+      path.reverse();
+
+      cart.waypoints = path.map(pt => gridToWorld(pt.r, pt.c));
+      cart.targetR = bestChoice.r;
+      cart.targetC = bestChoice.c;
+      cart.state = 'driving';
+      return true;
+    }
+
+    function sendCartBackToSlot(cart) {
+      const slotPos = getSlotCenter(cart.slotIdx);
+      const curG = worldToGrid(cart.x, cart.y);
+      const exitCol = Math.max(0, Math.min(GRID_N - 1, Math.round((slotPos.x - BOARD_X) / CELL - 0.5)));
+      const gridPath = findGridPath(curG.r, curG.c, GRID_N, exitCol);
+      cart.waypoints = gridPath.map(pt => gridToWorld(pt.r, pt.c));
+      cart.waypoints.push({ x: slotPos.x, y: slotPos.y });
+      cart.state = 'returning';
+    }
+
+    // Wake up any waiting carts when new cells are filled!
+    function wakeWaitingCarts() {
+      for (let i = 0; i < 4; i++) {
+        const cart = slots[i];
+        if (cart && cart.state === 'waiting' && cart.count > 0) {
+          assignNextTarget(cart);
+        }
+      }
+    }
+
+    // Spawn a gentle, soft celebratory firework burst over the completed picture
+    function spawnGentleFirework(cx, cy) {
+      const colors = ['#FF6B78', '#FFD95A', '#6BD1FF', '#62DB84', '#FFA654', '#FFFFFF'];
+      const count = 22;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+        const speed = 55 + Math.random() * 75;
+        fireworks.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 18,
+          r: 2.2 + Math.random() * 2.4,
+          color: colors[i % colors.length],
+          t: 0,
+          life: 0.75 + Math.random() * 0.45,
+          isStar: i % 4 === 0,
+        });
+      }
+    }
+
+    function showWinPopup() {
+      gameState = 'won';
+      updateHUD();
+      overlayEmoji.textContent = '🎉';
+      overlayTitle.textContent = 'Hoàn thành bức tranh!';
+      overlayDesc.textContent = `Bạn đã ghép kín 100% bức tranh ${LEVELS[currentLevelIdx].name}!`;
+      overlayPrimaryBtn.textContent = 'Chơi lại';
+      overlayNextBtn.classList.toggle('hidden', currentLevelIdx >= LEVELS.length - 1);
+      overlay.classList.remove('hidden');
+    }
+
+    function checkEndConditions() {
+      if (gameState !== 'playing') return;
+
+      // Win: entire board filled -> start 1s gentle fireworks celebration before showing popup!
+      if (countFilled() === GRID_N * GRID_N) {
+        gameState = 'celebrating';
+        winDelayTimer = 1.0;
+        winBurstStage = 1;
+        updateHUD();
+        spawnGentleFirework(BOARD_X + BOARD_W * 0.32, BOARD_Y + BOARD_H * 0.34);
+        spawnGentleFirework(BOARD_X + BOARD_W * 0.70, BOARD_Y + BOARD_H * 0.42);
+        return;
+      }
+
+      // Lose: all 4 carts parked in 'waiting' with tiles left, nothing loading/flying, and none can reach a target
+      if (flyingTiles.length > 0 || loadingStacks.length > 0) return;
+      const allWaiting = slots.every(c => c.state === 'waiting' && c.count > 0);
+      if (!allWaiting) return;
+
+      const anyCanMove = slots.some(c => c.count > 0 && computeReachable(c.color).targets.length > 0);
+      if (!anyCanMove) {
+        gameState = 'lost';
+        updateHUD();
+        overlayEmoji.textContent = '😅';
+        overlayTitle.textContent = 'Đầy 4 slot chờ!';
+        overlayDesc.textContent = 'Cả 4 xe đều không còn ô cùng màu đang mở đường để ghép tiếp.';
+        overlayPrimaryBtn.textContent = 'Thử lại';
+        overlayNextBtn.classList.add('hidden');
+        overlay.classList.remove('hidden');
+      }
+    }
+
+    // Handle clicking a front stack in bottom tray -> jump the WHOLE stack in one snappy arc with inertia wobble!
+    function onTrayClick(colIdx) {
+      if (gameState !== 'playing') return;
+      const col = columns[colIdx];
+      if (!col || col.length === 0) return;
+
+      // Find first empty parked cart on slots 0..3
+      const emptyCart = slots.find(c => c.state === 'empty');
+      if (!emptyCart) return;
+
+      const picked = col.shift();
+      // Immediately push remaining stacks in this column smoothly upward!
+      col.forEach((st, qIdx) => {
+        const p = getQueuePos(colIdx, qIdx);
+        st.targetY = p.y;
+        st.targetScale = qIdx === 0 ? 1 : 0.88;
+      });
+
+      emptyCart.state = 'loading';
+      emptyCart.color = picked.color;
+      emptyCart.count = 0;
+
+      loadingStacks.push({
+        cart: emptyCart,
+        color: picked.color,
+        count: picked.count,
+        sx: picked.x,
+        sy: picked.y,
+        ex: emptyCart.x,
+        ey: emptyCart.y - 4,
+        t: 0,
+        duration: 0.23, // Snappy whole-stack jump!
+      });
+
+      updateHUD();
+    }
+
+    // Update loop
+    function update(dt) {
+      // 1. Smoothly slide bottom tray stacks upward
+      for (let c = 0; c < NUM_COLS; c++) {
+        for (const st of columns[c]) {
+          st.y += (st.targetY - st.y) * Math.min(1, dt * 14);
+          st.scale += (st.targetScale - st.scale) * Math.min(1, dt * 14);
+        }
+      }
+
+      // 1b. Update whole-stack arc jumps from bottom tray -> parked cart
+      for (let i = loadingStacks.length - 1; i >= 0; i--) {
+        const ls = loadingStacks[i];
+        ls.t += dt / ls.duration;
+        if (ls.t >= 1) {
+          ls.cart.count = ls.count;
+          // Trigger juicy spring-damped inertia wobble on landing!
+          ls.cart.wobbleTime = 0;
+          ls.cart.wobbleAmp = 1.0;
+          ls.cart.wobbleDir = Math.sign(ls.ex - ls.sx) || 1;
+          loadingStacks.splice(i, 1);
+
+          if (!assignNextTarget(ls.cart)) {
+            ls.cart.state = 'waiting';
+            checkEndConditions();
+          }
+        }
+      }
+
+      // 2. Update flying tiles (fast reverse Hexa Sort flip-arc)
+      for (let i = flyingTiles.length - 1; i >= 0; i--) {
+        const ft = flyingTiles[i];
+        ft.t += dt / ft.duration;
+        if (ft.t >= 1) {
+          filled[ft.tr][ft.tc] = true;
+          reserved[ft.tr][ft.tc] = false;
+          ft.cart.inFlightCount = Math.max(0, ft.cart.inFlightCount - 1);
+          popEffects.push({
+            x: ft.ex,
+            y: ft.ey,
+            color: PALETTE[ft.color].light,
+            t: 0,
+          });
+          flyingTiles.splice(i, 1);
+          updateHUD();
+          wakeWaitingCarts();
+          checkEndConditions();
+        }
+      }
+
+      // 3. Update pop sparkles & gentle celebratory fireworks
+      for (let i = popEffects.length - 1; i >= 0; i--) {
+        popEffects[i].t += dt * 4.5;
+        if (popEffects[i].t >= 1) popEffects.splice(i, 1);
+      }
+
+      if (gameState === 'celebrating') {
+        winDelayTimer -= dt;
+        // Second gentle burst halfway through the 1s celebration
+        if (winBurstStage === 1 && winDelayTimer <= 0.55) {
+          winBurstStage = 2;
+          spawnGentleFirework(BOARD_X + BOARD_W * 0.50, BOARD_Y + BOARD_H * 0.28);
+          spawnGentleFirework(BOARD_X + BOARD_W * 0.62, BOARD_Y + BOARD_H * 0.65);
+        }
+        if (winDelayTimer <= 0) {
+          showWinPopup();
+        }
+      }
+
+      for (let i = fireworks.length - 1; i >= 0; i--) {
+        const fw = fireworks[i];
+        fw.t += dt / fw.life;
+        fw.vx *= Math.pow(0.28, dt); // Soft air drag
+        fw.vy = fw.vy * Math.pow(0.32, dt) + 52 * dt; // Gentle gravity
+        fw.x += fw.vx * dt;
+        fw.y += fw.vy * dt;
+        if (fw.t >= 1) fireworks.splice(i, 1);
+      }
+
+      // 4. Update all carts (Drive AND Place simultaneously!)
+      for (let i = 0; i < 4; i++) {
+        const cart = slots[i];
+        if (!cart) continue;
+
+        if (cart.fireCooldown > 0) cart.fireCooldown -= dt;
+        if (cart.wobbleTime < 2) cart.wobbleTime += dt;
+
+        // Move along waypoints
+        if (cart.waypoints.length > 0) {
+          const speed = cart.state === 'returning' ? 460 : 350;
+          let moveBudget = speed * dt;
+
+          while (moveBudget > 0 && cart.waypoints.length > 0) {
+            const wp = cart.waypoints[0];
+            const dx = wp.x - cart.x;
+            const dy = wp.y - cart.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist <= moveBudget) {
+              cart.x = wp.x;
+              cart.y = wp.y;
+              moveBudget -= dist;
+              cart.waypoints.shift();
+            } else {
+              cart.x += (dx / dist) * moveBudget;
+              cart.y += (dy / dist) * moveBudget;
+              moveBudget = 0;
+            }
+          }
+        }
+
+        // DRIVE-WHILE-PLACING: Check & clear immediate 6-way hex neighbors FIRST at current position!
+        if (cart.state === 'driving' && cart.count > 0 && cart.fireCooldown <= 0) {
+          const curG = worldToGrid(cart.x, cart.y);
+          const curR = Math.round(curG.r);
+          const curC = Math.round(curG.c);
+
+          const adj = (curR >= GRID_N)
+            ? [[GRID_N - 1, curC], [GRID_N - 1, curC - 1], [GRID_N - 1, curC + 1]]
+                .filter(([r, c]) => c >= 0 && c < GRID_N)
+            : getHexNeighbors(curR, curC);
+
+          let chosen = null;
+          let bestDist = Infinity;
+          for (const [nr, nc] of adj) {
+            if (!filled[nr][nc] && !reserved[nr][nc] && gridColors[nr][nc] === cart.color) {
+              const p = getCellCenter(nr, nc);
+              const d = Math.hypot(p.x - cart.x, p.y - cart.y);
+              if (d < bestDist) {
+                bestDist = d;
+                chosen = { r: nr, c: nc };
+              }
+            }
+          }
+
+          if (chosen) {
+            fireTileFromCart(cart, chosen.r, chosen.c);
+            cart.fireCooldown = 0.055;
+            if (cart.count === 0) {
+              sendCartBackToSlot(cart);
+            }
+          }
+        }
+
+        // State transitions when arriving at destination
+        if (cart.waypoints.length === 0) {
+          if (cart.state === 'driving') {
+            const curG = worldToGrid(cart.x, cart.y);
+            const curR = Math.round(curG.r);
+            const curC = Math.round(curG.c);
+            if (cart.count === 0) {
+              sendCartBackToSlot(cart);
+            } else {
+              // Check if any immediate neighbor is still waiting for fireCooldown
+              const adj = (curR >= GRID_N)
+                ? [[GRID_N - 1, curC], [GRID_N - 1, curC - 1], [GRID_N - 1, curC + 1]]
+                    .filter(([r, c]) => c >= 0 && c < GRID_N)
+                : getHexNeighbors(curR, curC);
+              const hasImmediateLeft = adj.some(([nr, nc]) => !filled[nr][nc] && !reserved[nr][nc] && gridColors[nr][nc] === cart.color);
+
+              if (hasImmediateLeft) {
+                // Stay right here until all immediate adjacent hexes are cleared!
+              } else if (hasInFlightImmediate(cart, curR, curC)) {
+                // Wait briefly (~0.1s) for immediate tile to land so newly opened adjacent cells get picked first!
+              } else if (!assignNextTarget(cart)) {
+                if (cart.inFlightCount === 0) {
+                  sendCartBackToSlot(cart);
+                }
+              }
+            }
+          } else if (cart.state === 'returning') {
+            if (cart.count === 0) {
+              // Empty cart returned to its slot -> ready for next pack!
+              cart.state = 'empty';
+              cart.color = null;
+              updateHUD();
+              checkEndConditions();
+            } else {
+              // Still has remaining tiles -> wait on slot until path opens
+              cart.state = 'waiting';
+              if (!assignNextTarget(cart)) {
+                checkEndConditions();
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Drawing Helpers
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, r);
+    }
+
+    // Flat-top rounded hexagon path (Hexa Sort stacks & carts)
+    function hexPath(cx, cy, rx, ry, cornerRatio = 0.16) {
+      const pts = [];
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI / 3) * i;
+        pts.push({
+          x: cx + Math.cos(ang) * rx,
+          y: cy + Math.sin(ang) * ry,
+        });
+      }
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const prev = pts[(i + 5) % 6];
+        const curr = pts[i];
+        const next = pts[(i + 1) % 6];
+        const sx = curr.x + (prev.x - curr.x) * cornerRatio;
+        const sy = curr.y + (prev.y - curr.y) * cornerRatio;
+        const ex = curr.x + (next.x - curr.x) * cornerRatio;
+        const ey = curr.y + (next.y - curr.y) * cornerRatio;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+        ctx.quadraticCurveTo(curr.x, curr.y, ex, ey);
+      }
+      ctx.closePath();
+    }
+
+    // Pointy-top rounded hexagon path (Honeycomb Pixel Art Board & landing tiles)
+    function pointyHexPath(cx, cy, rx, ry, cornerRatio = 0.14) {
+      const pts = [];
+      for (let i = 0; i < 6; i++) {
+        const ang = -Math.PI / 2 + (Math.PI / 3) * i;
+        pts.push({
+          x: cx + Math.cos(ang) * rx,
+          y: cy + Math.sin(ang) * ry,
+        });
+      }
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const prev = pts[(i + 5) % 6];
+        const curr = pts[i];
+        const next = pts[(i + 1) % 6];
+        const sx = curr.x + (prev.x - curr.x) * cornerRatio;
+        const sy = curr.y + (prev.y - curr.y) * cornerRatio;
+        const ex = curr.x + (next.x - curr.x) * cornerRatio;
+        const ey = curr.y + (next.y - curr.y) * cornerRatio;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+        ctx.quadraticCurveTo(curr.x, curr.y, ex, ey);
+      }
+      ctx.closePath();
+    }
+
+    function drawBackground() {
+      const grad = ctx.createLinearGradient(0, 0, 0, H);
+      grad.addColorStop(0, '#FFF8EE');
+      grad.addColorStop(1, '#F2E7D5');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    function drawBoard() {
+      // Clean stylized honeycomb board frame
+      ctx.save();
+      ctx.fillStyle = '#E2D4BC';
+      roundRect(BOARD_X - 10, BOARD_Y - 8, BOARD_W + 20, BOARD_H + 20, 18);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(BOARD_X - 7, BOARD_Y - 7, BOARD_W + 14, BOARD_H + 14, 16);
+      ctx.fill();
+      ctx.strokeStyle = '#D5C5AA';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ECE2D0';
+      roundRect(BOARD_X - 2, BOARD_Y - 2, BOARD_W + 4, BOARD_H + 4, 10);
+      ctx.fill();
+      ctx.restore();
+
+      // 2-PASS HONEYCOMB RENDERING for unmistakable 3D depth contrast:
+      // PASS 1: Draw all UNFILLED hexes as SUNKEN / RECESSED pits with strong inner top-shadow & dimpled 2x2 sockets!
+      for (let r = 0; r < GRID_N; r++) {
+        for (let c = 0; c < GRID_N; c++) {
+          if (filled[r][c]) continue;
+          const pal = PALETTE[gridColors[r][c]];
+          const { x: cx, y: cy } = getCellCenter(r, c);
+          const rx = HEX_R - 0.7;
+          const ry = HEX_R - 0.7;
+
+          ctx.save();
+          // Outer sunken pit shadow rim
+          ctx.fillStyle = '#D5C7B2';
+          pointyHexPath(cx, cy + 0.5, rx, ry, 0.14);
+          ctx.fill();
+
+          // Dark inset top-wall shadow (gives clear "thụt xuống" recessed illusion!)
+          ctx.fillStyle = pal.dark;
+          ctx.globalAlpha = 0.72;
+          pointyHexPath(cx, cy + 0.4, rx - 0.5, ry - 0.5, 0.14);
+          ctx.fill();
+
+          // Recessed cavity floor shifted slightly DOWN so top dark rim stays visible as inner shadow
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = '#F2ECE2';
+          pointyHexPath(cx, cy + 2.1, rx - 1.4, ry - 1.6, 0.14);
+          ctx.fill();
+
+          ctx.globalAlpha = 0.52;
+          ctx.fillStyle = pal.main;
+          pointyHexPath(cx, cy + 2.1, rx - 1.4, ry - 1.6, 0.14);
+          ctx.fill();
+
+          // Soft dark tint inside pit to boost contrast against vibrant filled tiles
+          ctx.globalAlpha = 0.14;
+          ctx.fillStyle = '#1E1A14';
+          pointyHexPath(cx, cy + 2.1, rx - 1.4, ry - 1.6, 0.14);
+          ctx.fill();
+
+          // Sunken 2x2 Lego sockets/holes inside the recessed pit
+          const studOffsets = [[-4.2, -3.5], [4.2, -3.5], [-4.2, 4.3], [4.2, 4.3]];
+          for (const [ox, oy] of studOffsets) {
+            const sx = cx + ox;
+            const sy = cy + oy + 0.8;
+
+            // Bottom bright catch-edge of recessed hole
+            ctx.globalAlpha = 0.55;
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(sx, sy + 0.9, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Dark inner shadow of recessed socket
+            ctx.globalAlpha = 0.62;
+            ctx.fillStyle = pal.dark;
+            ctx.beginPath();
+            ctx.arc(sx, sy - 0.2, 2.45, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Inner hole floor
+            ctx.globalAlpha = 0.42;
+            ctx.fillStyle = pal.main;
+            ctx.beginPath();
+            ctx.arc(sx, sy + 0.5, 1.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      // PASS 2: Draw all FILLED smooth hex tiles ON TOP (popped up, vibrant, glossy, casting real drop shadow over recessed pits!)
+      for (let r = 0; r < GRID_N; r++) {
+        for (let c = 0; c < GRID_N; c++) {
+          if (!filled[r][c]) continue;
+          const pal = PALETTE[gridColors[r][c]];
+          const { x: cx, y: cy } = getCellCenter(r, c);
+          const rx = HEX_R - 0.5;
+          const ry = HEX_R - 0.5;
+
+          ctx.save();
+          // Crisp 3D drop shadow cast downward onto surrounding sunken cells
+          ctx.fillStyle = 'rgba(28, 20, 12, 0.32)';
+          pointyHexPath(cx, cy + 2.7, rx, ry, 0.14);
+          ctx.fill();
+
+          // Thick vibrant 3D bevel wall
+          ctx.fillStyle = pal.dark;
+          pointyHexPath(cx, cy + 1.1, rx, ry, 0.14);
+          ctx.fill();
+
+          // Elevated, 100% vibrant glossy smooth top face
+          ctx.fillStyle = pal.main;
+          pointyHexPath(cx, cy - 1.3, rx, ry - 0.4, 0.14);
+          ctx.fill();
+
+          // Bright glossy top sheen
+          ctx.fillStyle = 'rgba(255,255,255,0.34)';
+          pointyHexPath(cx, cy - 3.4, rx * 0.68, ry * 0.44, 0.18);
+          ctx.fill();
+
+          // Crisp highlight rim so filled tiles pop sharply
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+          ctx.lineWidth = 1;
+          pointyHexPath(cx, cy - 1.3, rx - 0.6, ry - 1.0, 0.14);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // PASS 3: Merged outer contour outline wrapping all connected/adjacent FILLED hex regions!
+      const outerEdges = [];
+      for (let r = 0; r < GRID_N; r++) {
+        const odd = r % 2 === 1 ? 1 : 0;
+        for (let c = 0; c < GRID_N; c++) {
+          if (!filled[r][c]) continue;
+          const { x: cx, y: cy } = getCellCenter(r, c);
+          const ox = HEX_R - 0.3;
+          const oy = HEX_R - 0.5;
+          const cyTop = cy - 1.3;
+
+          const nbrs = [
+            [r - 1, c + (odd ? 1 : 0)],  // Edge 0: -90° -> -30° (Upper-Right)
+            [r,     c + 1],              // Edge 1: -30° -> +30° (Right)
+            [r + 1, c + (odd ? 1 : 0)],  // Edge 2: +30° -> +90° (Lower-Right)
+            [r + 1, c + (odd ? 0 : -1)], // Edge 3: +90° -> +150° (Lower-Left)
+            [r,     c - 1],              // Edge 4: +150° -> +210° (Left)
+            [r - 1, c + (odd ? 0 : -1)], // Edge 5: +210° -> +270° (Upper-Left)
+          ];
+
+          for (let e = 0; e < 6; e++) {
+            const [nr, nc] = nbrs[e];
+            const isNeighborFilled = (nr >= 0 && nr < GRID_N && nc >= 0 && nc < GRID_N && filled[nr][nc]);
+            if (!isNeighborFilled) {
+              const a1 = -Math.PI / 2 + (Math.PI / 3) * e;
+              const a2 = -Math.PI / 2 + (Math.PI / 3) * ((e + 1) % 6);
+              outerEdges.push({
+                x1: cx + Math.cos(a1) * ox,
+                y1: cyTop + Math.sin(a1) * oy,
+                x2: cx + Math.cos(a2) * ox,
+                y2: cyTop + Math.sin(a2) * oy,
+              });
+            }
+          }
+        }
+      }
+
+      if (outerEdges.length > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Crisp dark outer halo for strong contrast on all colors
+        ctx.strokeStyle = 'rgba(34, 42, 60, 0.72)';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        for (const seg of outerEdges) {
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+        }
+        ctx.stroke();
+
+        // Bright clean inner white contour
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        for (const seg of outerEdges) {
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Subtle, understated 4-slot dock ("phần slot không cần quá rõ ràng")
+    function drawSubtleSlots() {
+      ctx.save();
+      for (let i = 0; i < 4; i++) {
+        const sx = SLOT_START_X + i * (SLOT_W + SLOT_GAP);
+        const sy = DOCK_Y;
+        // Soft low-contrast recessed pad, no harsh border or labels
+        ctx.fillStyle = 'rgba(180, 160, 130, 0.18)';
+        roundRect(sx + 6, sy + 6, SLOT_W - 12, SLOT_H - 12, 14);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(160, 140, 112, 0.28)';
+        ctx.lineWidth = 1.2;
+        roundRect(sx + 6, sy + 6, SLOT_W - 12, SLOT_H - 12, 14);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Stylized Top-Down 3D Cart with Spring Inertia Wobble
+    function drawCart(cart) {
+      ctx.save();
+      ctx.translate(cart.x, cart.y);
+      const isParked = cart.state === 'empty' || cart.state === 'loading' || cart.state === 'waiting';
+      const baseScale = isParked ? 0.92 : 0.78;
+
+      // Damped spring-inertia wobble ("quán tính lắc qua lắc lại")
+      const damp = cart.wobbleAmp * Math.exp(-cart.wobbleTime * 5.6);
+      const sway = Math.sin(cart.wobbleTime * 29) * damp * cart.wobbleDir;
+      const squash = Math.cos(cart.wobbleTime * 22) * damp * 0.13;
+
+      ctx.rotate(sway * 0.11);
+      ctx.scale(baseScale * (1 + squash), baseScale * (1 - squash * 0.85));
+
+      // Soft shadow
+      ctx.fillStyle = 'rgba(35, 28, 20, 0.22)';
+      roundRect(-22, -16, 44, 38, 10);
+      ctx.fill();
+
+      // 4 wheels (neutral dark slate)
+      ctx.fillStyle = '#475569';
+      [[-23, -12], [17, -12], [-23, 5], [17, 5]].forEach(([wx, wy]) => {
+        roundRect(wx, wy, 6, 10, 3);
+        ctx.fill();
+      });
+
+      // Stylized cart body (clean neutral cool light-gray / silver so it never clashes with any tile color!)
+      ctx.fillStyle = '#B8C2CF';
+      roundRect(-20, -18, 40, 36, 8);
+      ctx.fill();
+      ctx.fillStyle = '#E6ECF2';
+      roundRect(-20, -21, 40, 35, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#8C99AA';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Subtle neutral inner tray recess on empty cart
+      ctx.fillStyle = '#D7E0EA';
+      roundRect(-14, -15, 28, 22, 5);
+      ctx.fill();
+
+      // Handle bar
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(-12, 11, 24, 4.5, 2);
+      ctx.fill();
+      ctx.strokeStyle = '#94A3B8';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Stacked smooth HEXA tiles inside cart (upper layers sway further with inertia!)
+      if (cart.count > 0) {
+        const pal = PALETTE[cart.color];
+        const layers = Math.min(7, Math.max(1, Math.ceil(cart.count / 2)));
+        let topSwayX = 0;
+        for (let l = 0; l < layers; l++) {
+          const ly = -2 - l * 2.7;
+          const lx = sway * l * 2.3;
+          topSwayX = lx;
+          ctx.fillStyle = pal.dark;
+          hexPath(lx, ly + 1.5, 16, 11.5, 0.18);
+          ctx.fill();
+          ctx.fillStyle = pal.main;
+          hexPath(lx, ly - 0.5, 16, 11.2, 0.18);
+          ctx.fill();
+        }
+        const topY = -2 - (layers - 1) * 2.7;
+        ctx.fillStyle = pal.light;
+        ctx.globalAlpha = 0.52;
+        hexPath(topSwayX, topY - 2, 11.5, 6.2, 0.18);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // Large centered count directly on top of cart's hex stack
+        ctx.font = '900 14px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3.6;
+        ctx.strokeStyle = 'rgba(20, 28, 42, 0.75)';
+        ctx.strokeText(String(cart.count), topSwayX, topY - 0.2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(String(cart.count), topSwayX, topY - 0.2);
+      }
+
+      ctx.restore();
+    }
+
+    // Stylized Top-Down 3D Smooth HEXA Tile Stack (Hexa Sort style, clearly layered, NO holes)
+    function drawTileStack(st, isFront, isHovered) {
+      const pal = PALETTE[st.color];
+      const layers = Math.min(13, Math.max(2, Math.ceil(st.count * 0.65)));
+      const layerGap = 3.1;
+      const rx = 39;
+      const ry = 26; // ~65° top-down 3D foreshortening
+
+      ctx.save();
+      ctx.translate(st.x, st.y + (isHovered && isFront ? -4 : 0));
+      ctx.scale(st.scale, st.scale);
+      if (!isFront) ctx.globalAlpha = 0.72;
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(40, 30, 20, 0.17)';
+      hexPath(2, 7, rx, ry, 0.16);
+      ctx.fill();
+
+      // Clearly separated smooth hexagon layers
+      for (let i = 0; i < layers; i++) {
+        const yOff = -i * layerGap;
+        ctx.fillStyle = pal.dark;
+        hexPath(0, yOff + 2.2, rx, ry, 0.16);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(15, 20, 30, 0.22)';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+
+        ctx.fillStyle = pal.main;
+        hexPath(0, yOff, rx, ry - 0.6, 0.16);
+        ctx.fill();
+      }
+
+      // Smooth glossy top face (flat hexagon, no holes)
+      const topOff = -(layers - 1) * layerGap;
+      ctx.fillStyle = pal.light;
+      ctx.globalAlpha = (isFront ? 0.52 : 0.32);
+      hexPath(0, topOff - 3.5, rx * 0.72, ry * 0.56, 0.18);
+      ctx.fill();
+      ctx.globalAlpha = isFront ? 1 : 0.72;
+
+      if (isHovered && isFront) {
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.4;
+        hexPath(0, topOff, rx, ry - 0.6, 0.16);
+        ctx.stroke();
+      }
+
+      // Large bold count centered directly on top of the hex pack
+      ctx.font = '900 22px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = 'rgba(20, 28, 42, 0.72)';
+      ctx.strokeText(String(st.count), 0, topOff + 0.5);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(String(st.count), 0, topOff + 0.5);
+
+      ctx.restore();
+    }
+
+    function drawBottomTray() {
+      ctx.save();
+      ctx.fillStyle = '#E6D8C2';
+      roundRect(TRAY_X, TRAY_Y, TRAY_W, TRAY_H, 18);
+      ctx.fill();
+      ctx.fillStyle = '#FAF3E6';
+      roundRect(TRAY_X + 3, TRAY_Y + 3, TRAY_W - 6, TRAY_H - 7, 16);
+      ctx.fill();
+
+      // Clip inside tray so queued stacks below smoothly emerge upward!
+      ctx.beginPath();
+      roundRect(TRAY_X + 4, TRAY_Y + 4, TRAY_W - 8, TRAY_H - 9, 15);
+      ctx.clip();
+
+      // Subtle column guide lanes
+      const colW = TRAY_W / NUM_COLS;
+      for (let c = 1; c < NUM_COLS; c++) {
+        ctx.strokeStyle = 'rgba(170, 150, 120, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(TRAY_X + c * colW, TRAY_Y + 14);
+        ctx.lineTo(TRAY_X + c * colW, TRAY_Y + TRAY_H - 14);
+        ctx.stroke();
+      }
+
+      // Draw strictly 2 rows (Row 0 front clickable, Row 1 behind — zero 3rd-row peek!)
+      for (let c = 0; c < NUM_COLS; c++) {
+        const col = columns[c];
+        const maxDraw = Math.min(col.length - 1, 1);
+        for (let q = maxDraw; q >= 0; q--) {
+          drawTileStack(col[q], q === 0, hoveredCol === c);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawFlyingTiles() {
+      // Whole hex stack jumping in one snappy arc into the parked cart with elastic inertia sway!
+      for (const ls of loadingStacks) {
+        const pal = PALETTE[ls.color];
+        const t = Math.min(1, ls.t);
+        // Ease-out horizontal + high parabolic jump
+        const ease = 1 - Math.pow(1 - t, 2.2);
+        const cx = ls.sx + (ls.ex - ls.sx) * ease;
+        const lift = Math.sin(t * Math.PI) * 54;
+        const cy = ls.sy + (ls.ey - ls.sy) * ease - lift;
+
+        // Smoothly morph size from bottom tray stack -> cart stack
+        const rx = 38 + (16 - 38) * ease;
+        const ry = 25 + (11.5 - 25) * ease;
+        const layers = Math.min(10, Math.max(2, Math.ceil(ls.count * 0.55)));
+        const layerGap = 3.0 + (2.4 - 3.0) * ease;
+        const dir = Math.sign(ls.ex - ls.sx) || 1;
+        // Mid-air inertial wobble / layer lag!
+        const airWobble = Math.sin(t * Math.PI * 2.4) * Math.sin(t * Math.PI) * dir;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(airWobble * 0.18);
+
+        let topX = 0;
+        for (let i = 0; i < layers; i++) {
+          const yOff = -i * layerGap;
+          const xOff = airWobble * i * 1.45;
+          topX = xOff;
+          ctx.fillStyle = pal.dark;
+          hexPath(xOff, yOff + 1.8, rx, ry, 0.16);
+          ctx.fill();
+          ctx.fillStyle = pal.main;
+          hexPath(xOff, yOff, rx, ry - 0.5, 0.16);
+          ctx.fill();
+        }
+        const topOff = -(layers - 1) * layerGap;
+        ctx.fillStyle = pal.light;
+        ctx.globalAlpha = 0.5;
+        hexPath(topX, topOff - 2.5, rx * 0.7, ry * 0.52, 0.18);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (const ft of flyingTiles) {
+        const pal = PALETTE[ft.color];
+        const t = Math.min(1, ft.t);
+        const cx = ft.sx + (ft.ex - ft.sx) * t;
+        const lift = Math.sin(t * Math.PI) * 26;
+        const cy = ft.sy + (ft.ey - ft.sy) * t - lift;
+        const flipScaleY = Math.max(0.28, Math.abs(Math.cos(t * Math.PI * 1.5)));
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, flipScaleY);
+        ctx.fillStyle = pal.dark;
+        pointyHexPath(0, 1.8, HEX_R - 1, HEX_R - 1, 0.14);
+        ctx.fill();
+        ctx.fillStyle = pal.main;
+        pointyHexPath(0, 0, HEX_R - 1, HEX_R - 1.2, 0.14);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.42)';
+        pointyHexPath(0, -2, (HEX_R - 1) * 0.66, (HEX_R - 1) * 0.45, 0.18);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (const p of popEffects) {
+        ctx.save();
+        ctx.globalAlpha = 1 - p.t;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 6 + p.t * 14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Gentle celebratory fireworks particles
+      for (const fw of fireworks) {
+        const alpha = Math.max(0, 1 - Math.pow(fw.t, 1.5));
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.9;
+        ctx.fillStyle = fw.color;
+        if (fw.isStar) {
+          // Soft 4-point sparkle star
+          ctx.translate(fw.x, fw.y);
+          const s = fw.r * (1.2 - fw.t * 0.4);
+          ctx.beginPath();
+          ctx.moveTo(0, -s * 1.8);
+          ctx.quadraticCurveTo(0, 0, s * 1.8, 0);
+          ctx.quadraticCurveTo(0, 0, 0, s * 1.8);
+          ctx.quadraticCurveTo(0, 0, -s * 1.8, 0);
+          ctx.quadraticCurveTo(0, 0, 0, -s * 1.8);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(fw.x, fw.y, fw.r * (1 - fw.t * 0.35), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawTopHeader() {
+      const done = countFilled();
+      const total = GRID_N * GRID_N;
+      const pct = done / total;
+
+      ctx.save();
+      // Clean level title pill in the top space above the board
+      const pillW = 220;
+      const pillH = 38;
+      const px = (W - pillW) / 2;
+      const py = 36;
+
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(px, py, pillW, pillH, 19);
+      ctx.fill();
+      ctx.strokeStyle = '#DFD2BC';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = '#3F4A63';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`LEVEL ${currentLevelIdx + 1} • ${LEVELS[currentLevelIdx].name.toUpperCase()}`, W / 2, py + pillH / 2 + 0.5);
+
+      // Subtle compact progress bar below title pill
+      const barW = 180;
+      const barH = 7;
+      const bx = (W - barW) / 2;
+      const by = py + pillH + 12;
+      ctx.fillStyle = '#E5D8C3';
+      roundRect(bx, by, barW, barH, 4);
+      ctx.fill();
+      if (pct > 0) {
+        ctx.fillStyle = '#46C96B';
+        roundRect(bx, by, Math.max(8, barW * pct), barH, 4);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function draw() {
+      const dpr = window.devicePixelRatio || 1;
+      if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+        canvas.style.aspectRatio = `${W} / ${H}`;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      drawBackground();
+      drawTopHeader();
+      drawBoard();
+      drawSubtleSlots();
+      drawBottomTray();
+
+      // Draw all 4 persistent carts on top of board & slots
+      for (const cart of slots) {
+        if (cart) drawCart(cart);
+      }
+
+      drawFlyingTiles();
+    }
+
+    function loop(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    // Input handling
+    function getCanvasPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * W,
+        y: ((e.clientY - rect.top) / rect.height) * H,
+      };
+    }
+
+    canvas.addEventListener('mousemove', (e) => {
+      const pt = getCanvasPoint(e);
+      hoveredCol = -1;
+      if (pt.y >= TRAY_Y && pt.y <= TRAY_Y + 114 && pt.x >= TRAY_X && pt.x <= TRAY_X + TRAY_W) {
+        const c = Math.floor((pt.x - TRAY_X) / (TRAY_W / NUM_COLS));
+        if (c >= 0 && c < NUM_COLS && columns[c].length > 0) {
+          hoveredCol = c;
+        }
+      }
+    });
+
+    canvas.addEventListener('mouseleave', () => { hoveredCol = -1; });
+
+    canvas.addEventListener('click', (e) => {
+      const pt = getCanvasPoint(e);
+      if (pt.y >= TRAY_Y && pt.y <= TRAY_Y + 118 && pt.x >= TRAY_X && pt.x <= TRAY_X + TRAY_W) {
+        const c = Math.floor((pt.x - TRAY_X) / (TRAY_W / NUM_COLS));
+        if (c >= 0 && c < NUM_COLS) {
+          onTrayClick(c);
+        }
+      }
+    });
+
+    lvl1Btn.addEventListener('click', () => startLevel(0));
+    lvl2Btn.addEventListener('click', () => startLevel(1));
+    lvl3Btn.addEventListener('click', () => startLevel(2));
+    restartBtn.addEventListener('click', () => startLevel(currentLevelIdx));
+    overlayPrimaryBtn.addEventListener('click', () => startLevel(currentLevelIdx));
+    overlayNextBtn.addEventListener('click', () => startLevel((currentLevelIdx + 1) % LEVELS.length));
+    window.addEventListener('themechange', draw);
+
+    startLevel(0);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
