@@ -593,8 +593,8 @@
       return { r, c };
     }
 
-    // Spawn a fast reverse-Hexa-Sort flying tile from cart -> (tr, tc)
-    function fireTileFromCart(cart, tr, tc) {
+    // Spawn a fast reverse-Hexa-Sort flying tile from cart -> (tr, tc) (supports micro-stagger delay for simultaneous wave bursts!)
+    function fireTileFromCart(cart, tr, tc, delay = 0) {
       reserved[tr][tc] = true;
       cart.count--;
       cart.inFlightCount++;
@@ -609,7 +609,8 @@
         tr,
         tc,
         t: 0,
-        duration: 0.17, // Fast, snappy Hexa-Sort reverse flip!
+        delay,
+        duration: 0.18, // Fast, snappy Hexa-Sort reverse flip!
       });
     }
 
@@ -624,27 +625,88 @@
       return false;
     }
 
-    // Generous stationary reach radius (~3.15 hexes) so trucks park smoothly and toss tiles into nearby reachable clusters without micro-shuffling!
-    const TRUCK_REACH_RADIUS = HEX_W * 3.15;
+    // Asymmetric stationary reach zone: 3 hexes horizontally, 5 hexes vertically!
+    const TRUCK_REACH_X = HEX_W * 3.2;
+    const TRUCK_REACH_Y = HEX_ROW_STEP * 5.2;
+
+    function isWithinTruckReach(cart, px, py, pad = 0) {
+      return Math.abs(px - cart.x) <= (TRUCK_REACH_X + pad) && Math.abs(py - cart.y) <= (TRUCK_REACH_Y + pad);
+    }
 
     function getNearbyReachableTargets(cart) {
       // Must be at the board/apron first (never shoot from parked slot)
       if (cart.y > BOARD_Y + BOARD_H + 22) return [];
+
       const { targets } = computeReachable(cart.color);
-      const list = [];
-      for (const tg of targets) {
-        const p = getCellCenter(tg.r, tg.c);
-        const d = Math.hypot(p.x - cart.x, p.y - cart.y);
-        if (d <= TRUCK_REACH_RADIUS) {
-          list.push({ r: tg.r, c: tg.c, dist: d });
+      if (targets.length === 0) return [];
+      const reachableSet = new Set(targets.map(tg => `${tg.r},${tg.c}`));
+
+      const curG = worldToGrid(cart.x, cart.y);
+      const startR = Math.max(0, Math.min(GRID_N, Math.round(curG.r)));
+      const startC = Math.max(0, Math.min(GRID_N - 1, Math.round(curG.c)));
+
+      // Seed local BFS ONLY from immediate adjacent hexes of the truck that match cart.color
+      // (so the truck drives right up to a same-color cluster and NEVER shoots across a different color!)
+      const seeds = [];
+      if (startR >= GRID_N) {
+        if (gridColors[GRID_N - 1][startC] === cart.color) {
+          seeds.push([GRID_N - 1, startC]);
+        }
+      } else {
+        if (gridColors[startR][startC] === cart.color) {
+          seeds.push([startR, startC]);
+        }
+        for (const [nr, nc] of getHexNeighbors(startR, startC)) {
+          if (gridColors[nr][nc] === cart.color) {
+            seeds.push([nr, nc]);
+          }
         }
       }
+
+      if (seeds.length === 0) return [];
+
+      // Expand contiguously ONLY through same-color hexes within the 3x5 reach zone
+      // (blocked by ANY hex of a different color!)
+      const visited = new Set();
+      const q = [];
+      for (const [sr, sc] of seeds) {
+        const key = `${sr},${sc}`;
+        if (!visited.has(key)) {
+          visited.add(key);
+          q.push([sr, sc]);
+        }
+      }
+
+      const list = [];
+      let head = 0;
+      while (head < q.length) {
+        const [r, c] = q[head++];
+        const p = getCellCenter(r, c);
+        if (!isWithinTruckReach(cart, p.x, p.y)) continue;
+
+        const key = `${r},${c}`;
+        if (reachableSet.has(key)) {
+          const d = Math.hypot(p.x - cart.x, p.y - cart.y);
+          list.push({ r, c, dist: d });
+        }
+
+        // Only traverse through contiguous hexes of the EXACT SAME color!
+        for (const [nr, nc] of getHexNeighbors(r, c)) {
+          if (gridColors[nr][nc] !== cart.color) continue;
+          const nKey = `${nr},${nc}`;
+          if (!visited.has(nKey)) {
+            visited.add(nKey);
+            q.push([nr, nc]);
+          }
+        }
+      }
+
       list.sort((a, b) => a.dist - b.dist);
       return list;
     }
 
     function hasInFlightNearby(cart) {
-      return flyingTiles.some(ft => ft.cart === cart && Math.hypot(ft.ex - cart.x, ft.ey - cart.y) <= TRUCK_REACH_RADIUS + HEX_W);
+      return flyingTiles.some(ft => ft.cart === cart && isWithinTruckReach(cart, ft.ex, ft.ey, HEX_W));
     }
 
     // Pick next target & exact shortest path: (1) stay still if reachable target is nearby -> (2) BFS nearest reachable target!
@@ -895,6 +957,10 @@
       // 2. Update flying tiles (fast reverse Hexa Sort flip-arc)
       for (let i = flyingTiles.length - 1; i >= 0; i--) {
         const ft = flyingTiles[i];
+        if (ft.delay > 0) {
+          ft.delay -= dt;
+          continue;
+        }
         ft.t += dt / ft.duration;
         if (ft.t >= 1) {
           filled[ft.tr][ft.tc] = true;
@@ -1013,9 +1079,14 @@
               const nearbyTargets = getNearbyReachableTargets(cart);
               if (nearbyTargets.length > 0) {
                 if (cart.fireCooldown <= 0) {
-                  const chosen = nearbyTargets[0];
-                  fireTileFromCart(cart, chosen.r, chosen.c);
-                  cart.fireCooldown = 0.06;
+                  // Fire SIMULTANEOUSLY to ALL currently reachable matching cells within 5-hex reach in 1 burst!
+                  let launched = 0;
+                  for (const tg of nearbyTargets) {
+                    if (cart.count <= 0) break;
+                    fireTileFromCart(cart, tg.r, tg.c, launched * 0.012);
+                    launched++;
+                  }
+                  cart.fireCooldown = 0.08;
                   if (cart.count === 0) {
                     sendCartBackToSlot(cart);
                   }
@@ -1596,6 +1667,7 @@
       }
 
       for (const ft of flyingTiles) {
+        if (ft.delay > 0) continue;
         const pal = PALETTE[ft.color];
         const t = Math.min(1, ft.t);
         const cx = ft.sx + (ft.ex - ft.sx) * t;
